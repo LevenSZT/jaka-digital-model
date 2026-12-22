@@ -15,7 +15,7 @@ CASES = {
 }
 
 
-def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,opening=17,base=(-740,-45,-390,180)):
+def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,opening=17,base=(-740,-45,-390,180),*,adjust=None):
     """Build the 5 ms joint path and FK wrist targets in bench coordinates."""
     s,ps,q,l,r=rig(arm)
     H=boards(np.array([base]))[0]
@@ -48,7 +48,10 @@ def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,
         ctrl.extend(c0+ramp(n)*(c-c0));phases.extend([name]*n)
         prev=np.array(pos);c0=c
     x=go(q[:11],[[0,0,0]])[0]
-    p=go(x[:11],[[-24+depth,0,0]]+path)
+    offsets=[[-24+depth,0,0]]+path
+    if adjust is not None:
+        offsets=adjust(np.asarray(offsets,dtype=float),['approach']+phases)
+    p=go(x[:11],offsets)
     a=bridge(q,p[0]);b=bridge(p[-1],q)
     Q=np.vstack([q,a,p[1:],b,np.tile(q,(36,1))])
     phases=['approach']*len(a)+phases+['return']*len(b)+['rest']*36
@@ -61,18 +64,20 @@ def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,
     return Q,inv(H)@W,phases,controls,H
 
 
-def trial(arm,case,dt,mu,angle,cache):
+def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower'):
     z,down,rise,opening=CASES[case]
-    Q,poses,names,c,H=plan(arm,z=z,angle=angle,down=down,rise=rise,opening=opening)
-    cut=names.index('lower')
-    key=(arm,dt,mu,angle,poses[:cut+1].tobytes(),c[:cut+1].tobytes())
+    if trajectory is None:
+        trajectory=plan(arm,z=z,angle=angle,down=down,rise=rise,opening=opening)
+    Q,poses,names,c,H=trajectory
+    cut=names.index(branch)
+    key=(arm,dt,mu,angle,edge,tuple(names[:cut]),poses[:cut+1].tobytes(),c[:cut+1].tobytes())
     if key in cache:
         m,checkpoint,hist,summary,records,strain,rest=cache[key]
         d=copy.copy(checkpoint)
         rows,phases,frames=hist.copy(),summary.copy(),records.copy()
         start_tick=cut
     else:
-        m=build(dt,mu=mu,rail=5.5)
+        m=build(dt,mu=mu,rail=5.5,edge=edge)
         d=mj.MjData(m)
         d.qpos[[m.jnt_qposadr[m.joint(name).id] for name in JAWS]]=.005
         mj.mj_forward(m,d)
@@ -142,7 +147,8 @@ def trial(arm,case,dt,mu,angle,cache):
     a=np.asarray(rows)
     lift=phases["lift"]["center_mm"][2]-phases["hold"]["center_mm"][2]
     travel=phases["lift"]["center_mm"][1]-phases["transfer"]["center_mm"][1]
-    end=phases["rest"]["center_mm"]
+    # A release preview stops early in the return phase and is never a full trial.
+    end=phases[names[-1]]["center_mm"]
     final=a[-round(.05/dt):]
     flags=dict(closed=phases["hold"]["last_jaws"]==2,
                bilateral=all(phases[k]["dual"]>=.95 for k in ("lift","transfer","lower")),
@@ -153,7 +159,7 @@ def trial(arm,case,dt,mu,angle,cache):
                resting=np.all(final[:,7]==1) and np.ptp(final[:,3:6],axis=0).max()<.2,
                rigid_clear=a[:,1].max()==0, overlap=a[:,6].max()<.4,
                hinge=a[:,9].min()>=0 and a[:,10].max()<=25)
-    result=dict(passed=all(flags.values()),checks={k:bool(v) for k,v in flags.items()},
+    result=dict(passed=names[-1]=="rest" and all(flags.values()),checks={k:bool(v) for k,v in flags.items()},
                 dt=dt,angle=angle,mu=mu,steps=t,phase=phases,peak_strain=strain,
                 lift_mm=lift,travel_mm=travel,end_mm=end,peak_overlap_mm=a[:,6].max(),
                 angle_range_deg=[a[:,9].min(),a[:,10].max()],
