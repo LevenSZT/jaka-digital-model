@@ -1,0 +1,22 @@
+units:
+  length: m
+
+runtime_rcm:
+  trigger: right_primary_a
+  mode: freeze_from_current_tool_axis
+  offset_from_arm_end_m: 0.4
+  direction: shaft_axis_forward
+  arms: [left, right, assistant]
+
+ik:
+  rcm_weight: 0.35
+
+calibrated_selection:
+  arm: left
+  ellipsoid_tolerance: 1.0e-8
+
+notes:
+  - Pressing the Pico right-hand A/primary button freezes one world-frame RCM point per enabled arm.
+  - Each RCM point is computed as current_arm_end + current_shaft_direction * offset_from_arm_end_m.
+  - current_arm_end is the robot flange/Link_6 origin, not the distal instrument tip.
+  - The frozen runtime RCM points override placeholder config rcm positions until the server restarts or A is pressed again.

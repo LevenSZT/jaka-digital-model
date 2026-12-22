@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>柔性片下放实验 · 同步对照</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3f5;color:#142e3b;margin:0;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,95%);margin:24px auto}h1{font-size:27px;margin:8px 0}p,small{color:#486074;margin:4px 0 14px}
+header{background:#12384b;color:#d7edea;padding:14px 3%;letter-spacing:1px}
+article{background:white;border:1px solid #d4e0e6;border-radius:14px;padding:18px;margin:14px 0}
+.pair,.plots{display:grid;gap:18px;grid-template-columns:1fr 1fr}.plots{grid-template-columns:2fr 3fr}
+section{min-width:0}select,button{font:inherit;color:inherit;background:white;padding:7px;border:1px solid #bacbd4;border-radius:7px;max-width:100%}
+select{width:100%}button{cursor:pointer}button:hover{background:#edf5f6}
+#play{background:#17455a;color:white;min-width:72px}.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+input{flex:1;min-width:90px;accent-color:#187b74}canvas{width:100%;height:300px;display:block}b{font-weight:600}h3{font-size:15px;margin:12px 0 4px}
+.key{border-left:5px solid var(--ink);padding-left:11px}.num{font-size:22px;color:var(--ink);font-weight:600}
+.status{color:#446577;font-size:14px}.bad{color:#ac3e21}
+table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:right;border-bottom:1px solid #e4ebef;padding:7px 6px}td:first-child,th:first-child{text-align:left}
+@media(max-width:760px){.pair,.plots{grid-template-columns:1fr}article{padding:11px}canvas{height:225px}body{font-size:14px}h1{font-size:22px}.num{font-size:18px}table{font-size:12px}td,th{padding:5px 2px}}
+</style>
+<header>双臂实验台　 /　 16　 ·　 柔性片搬运</header>
+<main>
+<h1>松开钳瓣后，薄片落在哪里？</h1>
+<p>左臂搬运，右臂停驻。两组共用仿真时钟，0 ms 为下放开始。切换记录可比较不同步长、动作及摩擦参数。</p>
+<div class="row"><button id="steps">对照积分步长</button><button id="motion">对照下放动作</button><button id="grip">高摩擦下对照闭合角</button></div>
+<article>
+<div class="pair">
+<section class="key" style="--ink:#007971"><select aria-label="记录 A" id="a"></select><div id="va"></div></section>
+<section class="key" style="--ink:#b14b18"><select aria-label="记录 B" id="b"></select><div id="vb"></div></section>
+</div>
+<div class="plots">
+<section><h3>薄片中心轨迹 · XY 平面 / mm</h3><canvas id="xy" aria-label="薄片中心平面轨迹与目标位置"></canvas></section>
+<section><h3>距目标的水平距离 / mm</h3><canvas id="err" aria-label="误差时间曲线，双瓣接触时底部有色条"></canvas></section>
+</div>
+<div class="row"><button id="play">播放</button><input type="range" id="time" min="0" max="164" value="120" aria-label="同步时间"><b id="clock"></b></div>
+<p>十字为固定目标 (21, −32) mm。实心圆和方块跟随时间，底部 A、B 色带表示该帧有双瓣接触。曲线按 5 ms 记录，表中终点取返回静置后数据。</p>
+<table><thead><tr><th>整轮结果</th><th>A</th><th>B</th></tr></thead><tbody id="stats"></tbody></table>
+</article>
+<small>μ 为薄片摩擦参数，闭合角为指令值。几何复核为离散关节路径检查。仅用于模型对照，材料未经实测。</small>
+</main>
+<script>
+const D=/*DATA*/, $=id=>document.getElementById(id), colors=['#007971','#b14b18'];
+const phase={transfer:'横移',lower:'下放',release:'松开',withdraw:'撤离',return:'返回'};
+let records=[],timer;
+for(const [i,key] of ['a','b'].entries()){
+ for(const [id,{row:r}] of Object.entries(D.records)){
+   const label=(i?'B  ':'A  ')+r.arm+' · '+D.labels[r.case]+' · '+r.us+' µs · μ '+r.mu+' · '+r.angle.toFixed(3)+' rad';
+   $(key).add(new Option(label,id))
+ }
+ $(key).onchange=select
+}
+function select(){
+ records=[$('a'),$('b')].map(s=>D.records[s.value]);
+ const specs=[['夹取与释放',r=>r.contact?'通过':'失败'],['整臂几何',r=>r.geometry===''?'未复核':r.geometry?'通过':'失败'],
+ ['下放双瓣接触率',r=>(r.lower_dual*100).toFixed(1)+'%'],['下放时长 / 开钳起点 Z / 回升',r=>r.lower_ms+' ms / '+r.z+' / '+r.rise+' mm'],
+ ['松开前偏差',r=>r.pre_open_mm.toFixed(2)+' mm'],['开钳后净位移',r=>r.post_drift_mm.toFixed(2)+' mm'],
+ ['撤离起仍有接触的帧数',r=>r.withdrawal_samples],['静置后落点误差',r=>r.error_mm.toFixed(2)+' mm']];
+ $('stats').replaceChildren(...specs.map(([name,fn])=>{
+   const tr=document.createElement('tr');
+   for(const value of [name,...records.map(d=>fn(d.row))]){const cell=tr.insertCell();cell.textContent=value;if(value==='失败')cell.className='bad'}
+   return tr
+ }));
+ draw()
+}
+function pick(a,b){
+ if(!D.records[a]||!D.records[b])return;
+ $('a').value=a;$('b').value=b;select()
+}
+function draw(){
+ const j=Number($('time').value),now=records[0].points[j][0];$('clock').textContent=now+' ms';
+ for(const [i,id] of ['va','vb'].entries()){
+  const p=records[i].points[j];
+  $(id).innerHTML='<span class="num">'+p[4].toFixed(2)+' mm</span>　<span class="status">'+phase[p[7]]+' · '+p[5]+'/2 瓣接触 · '+p[6].toFixed(3)+' N</span>'
+ }
+ for(const id of ['xy','err']){
+  const xy=id==='xy',el=$(id),w=el.clientWidth,h=el.clientHeight,scale=devicePixelRatio;
+  el.width=w*scale;el.height=h*scale;const g=el.getContext('2d');g.scale(scale,scale);
+  g.font='12px system-ui';g.textAlign='center';
+  const left=33,top=14,bot=h-(xy?28:65),right=w-16;
+  const points=records.flatMap(r=>r.points);
+  const step=xy?5:200;
+  const lo=xy?Math.min(5,5*Math.floor((Math.min(...points.map(p=>p[1]))-1)/5)):-180;
+  const hi=xy?Math.max(30,5*Math.ceil((Math.max(...points.map(p=>p[1]))+1)/5)):640;
+  const low=xy?Math.min(-35,5*Math.floor((Math.min(...points.map(p=>p[2]))-1)/5)):0;
+  const high=5*Math.ceil((Math.max(...points.map(p=>p[xy?2:4]))+1)/5);
+  const k=Math.min((right-left)/(hi-lo),(bot-top)/(high-low));
+  const x=v=>xy?(right+left)/2+k*(v-(hi+lo)/2):left+(right-left)*(v-lo)/(hi-lo);
+  const y=v=>xy?(bot+top)/2-k*(v-(high+low)/2):bot-(bot-top)*(v-low)/(high-low);
+  function line(x1,y1,x2,y2,c,width=1){g.strokeStyle=c;g.lineWidth=width;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
+  g.fillStyle='#425e70';
+  for(let a=xy?lo:0;a<=hi;a+=step){line(x(a),y(low),x(a),y(high),'#dae5eb');g.fillText(a,x(a),bot+17)}
+  for(let b=low;b<=high;b+=5){line(x(lo),y(b),x(hi),y(b),'#dae5eb');g.fillText(b,x(lo)-16,y(b)+4)}
+  if(xy){
+   line(x(21)-7,y(-32),x(21)+7,y(-32),'#142e3b',2);line(x(21),y(-32)-7,x(21),y(-32)+7,'#142e3b',2);
+  }else line(x(now),top,x(now),bot+47,'#7895a1');
+  records.forEach(({points:p},i)=>{
+   const pos=a=>[x(a[xy?1:0]),y(a[xy?2:4])];
+   if(!xy){
+    g.fillText(i?'B':'A',17,bot+33+i*14);
+    for(let u=0;u<p.length;u++)if(p[u][5]===2)line(x(p[u][0]-2.5),bot+29+i*14,x(p[u][0]+2.5),bot+29+i*14,colors[i],6)
+   }
+   g.strokeStyle=colors[i];g.lineWidth=2.4;g.setLineDash(i?[6,3]:[]);
+   g.beginPath();p.forEach((a,u)=>u?g.lineTo(...pos(a)):g.moveTo(...pos(a)));g.stroke();g.setLineDash([]);
+   const [a,b]=pos(p[j]);g.fillStyle=colors[i];g.beginPath();if(i)g.rect(a-3.5,b-3.5,7,7);else g.arc(a,b,6,0,Math.PI*2);g.fill();g.fillStyle='#425e70'
+  })
+ }
+}
+function pause(){clearInterval(timer);timer=null;$('play').textContent='播放'}
+$('play').onclick=()=>{
+ if(timer){pause();return}
+ const t=$('time');if(t.value===t.max)t.value=0;
+ $('play').textContent='暂停';timer=setInterval(()=>{t.stepUp();draw();if(t.value===t.max)pause()},35)
+};
+$('time').oninput=()=>{pause();draw()};
+$('steps').onclick=()=>pick('C7_100_0.65_0.418_old','C7_50_0.65_0.418_old');
+$('motion').onclick=()=>pick('C7_50_0.65_0.418_base','C7_50_0.65_0.418_short');
+$('grip').onclick=()=>pick('C7_100_0.85_0.418_old','C7_100_0.85_0.410_old');
+$('steps').click();window.addEventListener('resize',draw);
+</script>
+</html>

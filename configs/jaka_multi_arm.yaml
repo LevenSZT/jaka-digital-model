@@ -1,0 +1,110 @@
+units:
+  length: mm
+  angle: radian
+  internal_note: >
+    This file preserves Jaka-sim source values in millimeters. The current
+    loader converts all length fields to meters by default.
+
+conventions:
+  world_frame: cell_world
+  up_axis: z
+  gravity_axis: -z
+  dh_convention: modified
+  dh_parameter_order: [a, alpha, d, theta_offset]
+  joint_state_definition: q_model = joint_signs * (q_input + joint_offsets)
+  mirror_rule: mirrored installation is represented by each arm base pose
+
+world:
+  origin:
+    translation: [0.0, 0.0, 0.0]
+    rpy: [0.0, 0.0, 0.0]
+
+frame:
+  name: support_frame
+  size: [100.0, 360.0, 100.0]
+  origin_in_world:
+    translation: [0.0, 0.0, 40.0]
+    rpy: [0.0, 0.0, 0.0]
+
+arm_common:
+  name: jaka_zu3_common
+  dof: 6
+  dh:
+    convention: modified
+    parameters:
+      - [0.0, 0.0, 150.55, 0.0]
+      - [0.0, 1.570796326790, 0.0, 0.0]
+      - [246.0, 0.0, 0.0, 0.0]
+      - [228.0, 0.0, -116.0, 0.0]
+      - [0.0, 1.57079632679, 117.5, 0.0]
+      - [0.0, -1.57079632679, 105.0, 0.0]
+  joint_limits:
+    lower: [-3.14, -3.14, -3.14, -3.14, -3.14, -3.14]
+    upper: [3.14, 3.14, 3.14, 3.14, 3.14, 3.14]
+  joint_offsets: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  joint_signs: [1, 1, 1, 1, 1, 1]
+  tool:
+    flange_frame_name: flange
+    tip_in_flange:
+      translation: [0.0, 0.0, 600.0]
+      rpy: [0.0, 0.0, 0.0]
+    shaft_in_flange:
+      translation: [0.0, 0.0, 350.0]
+      rpy: [0.0, 0.0, 0.0]
+    shaft_axis_local: [0.0, 0.0, 1.0]
+    shaft_length: 0.0
+
+arms:
+  left:
+    enabled: true
+    robot_id: robot_112
+    base_pose_in_world:
+      translation: [0.0, -180.0, 40.0]
+      rpy: [1.5708, 1.5708, 0.0]
+    home_q: [3.7430640764386838, 1.1331577536871815, -1.2275507697155925, 1.1200179063180098, 2.4373238644045996, 0.6905209427870596]
+
+  right:
+    enabled: true
+    robot_id: robot_111
+    base_pose_in_world:
+      translation: [0.0, 180.0, 40.0]
+      rpy: [-1.5708, 1.5708, 0.0]
+    home_q: [-0.878569440935222, 3.028603662583588, 0.27546994468564, 1.4079046069364118, -2.61218357388518, -0.8660356134974408]
+
+  assistant:
+    enabled: false
+    robot_id: null
+    base_pose_in_world:
+      translation: [0.0, 0.0, 40.0]
+      rpy: [0.0, 1.5708, 0.0]
+    home_q: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    note: >
+      Placeholder for the third arm. Enable only after its real base extrinsic,
+      robot id, and home joint state are measured.
+
+rcm:
+  left:
+    position: [0.0, 0.0, 0.0]
+    calibrated: false
+  right:
+    position: [0.0, 0.0, 0.0]
+    calibrated: false
+  assistant:
+    position: null
+    calibrated: false
+
+abdomen:
+  model_type: ellipsoid
+  pose_in_world:
+    translation: [-700.0, 0.0, -350.0]
+    rpy: [0.0, 0.0, 0.0]
+  ellipsoid_radii: [250.0, 200.0, 150.0]
+
+visualization:
+  axis_length: 100.0
+  colors:
+    left_arm: [0.9, 0.2, 0.2]
+    right_arm: [0.2, 0.4, 0.9]
+    assistant_arm: [0.2, 0.8, 0.4]
+    support_frame: [0.4, 0.4, 0.4]
+    abdomen: [0.8, 0.8, 0.5]

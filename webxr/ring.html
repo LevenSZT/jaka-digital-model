@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>双臂套环练习</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f3ef;color:#20312e;font:16px/1.6 Inter,"Microsoft YaHei",sans-serif}
+main{max-width:1080px;margin:auto;padding:24px}a{color:#21685b}h1{margin:.6em 0}h2{font-size:1.15rem}
+section{display:grid;grid-template-columns:3fr 2fr;background:white;border-radius:14px;overflow:hidden}
+figure{margin:0;align-self:center;background:#101517;color:#eef5ef}img{width:100%;aspect-ratio:3/2;display:block;object-fit:contain}
+figcaption,aside{padding:14px 20px}p{margin:.5em 0 1em}button{font:inherit;padding:.6em .95em;border:1px solid #849790;border-radius:7px;background:white;color:#213d35;cursor:pointer;margin:0 5px 8px 0}button:disabled{opacity:.5;cursor:default}
+#next{display:block;background:#185c4f;color:white;width:100%;margin-bottom:12px}output{display:block}small{color:#52655e}
+@media(max-width:720px){section{grid-template-columns:1fr}main{padding:12px}}
+</style>
+<main><a href="/">返回桌面仿真</a><h1>双臂套环练习</h1>
+<section><figure><img id="view" alt="真实钳瓣、自由套环和目标柱的当前仿真画面"><figcaption id="metrics">正在载入局部接触场景…</figcaption></figure>
+<aside><label>任务布局 <select id="layout" disabled><option value="nominal">名义布局</option><option value="shift">平移布局（Y −10 mm）</option></select></label>
+<label id="yawField" hidden>虚拟弯针朝向 <select id="yaw" disabled><option value="0">0°</option><option value="20">+20°</option><option value="-20">−20°</option></select></label>
+<small>切换布局或朝向会重新开始练习。</small><h2 id="pair">正在读取 RCM</h2>
+<output id="ports"></output><details><summary>起始姿态与轨迹来源</summary><small id="source" style="overflow-wrap:anywhere"></small></details>
+<p id="instructions">先接近并对准环边，再闭合钳瓣。提升、移送和下降后张开钳瓣，撤离并静置检查。</p>
+<button id="next" data-action="next" disabled>推进路径</button><button data-action="close" disabled>闭合钳瓣</button><button data-action="open" disabled>张开钳瓣</button><button data-action="settle" disabled>静置 1 秒</button><button data-action="reset" disabled>重新开始</button>
+<output id="status" aria-live="polite"></output><button id="export" disabled>导出本次结果（JSON）</button><small>每次操作推进仿真并更新画面。当前服务的所有标签页共享这次练习。</small>
+</aside></section></main>
+<script>
+const names={start:'起始',approach:'接近套环',grasp_pose:'对准环边',lift:'提升',transfer:'移至柱上方',lower_to_peg:'下降套柱',retreat:'撤离',open:'张开',close:'闭合',settle:'静置'};
+const buttons=[...document.querySelectorAll('[data-action]')], statusLine=document.querySelector('#status');
+const layout=document.querySelector('#layout'), save=document.querySelector('#export');
+const needle=new URLSearchParams(location.search).get('task')==='needle';
+const yaw=document.querySelector('#yaw');
+if(needle){
+  document.title=document.querySelector('h1').textContent='虚拟弯针搬运';
+  document.querySelector('#yawField').hidden=false;
+  document.querySelector('#view').alt='自由弧形工件、双钳瓣及绿色放置区';
+  document.querySelector('#instructions').textContent='选取朝向，分步搬运虚拟钝头弧形工件，释放后检查其质心是否停在绿色目标区。';
+  Object.assign(names,{approach:'接近工件',grasp_pose:'对准工件',lower_to_peg:'下降至目标区',transfer:'移至目标区'});
+}
+let state;
+async function act(action){
+  buttons.forEach(b=>b.disabled=true);
+  layout.disabled=yaw.disabled=save.disabled=true;
+  statusLine.textContent='正在计算接触…';
+  try{
+    const response=await fetch(needle?'/needle/action':'/ring/action',{method:'POST',headers:{'Content-Type':'application/json','X-Ring-Client':'desktop'},body:JSON.stringify({action,layout:layout.value,yaw:Number(yaw.value),revision:state?.revision})});
+    if(response.status===409){await act('state');return;}
+    if(!response.ok)throw new Error(response.status===503?'请在项目虚拟环境中安装 requirements-physics.txt。':'读取失败，请刷新页面以同步当前进度。');
+    state=await response.json();
+    const b=state.baseline;
+    layout.value=b.layout;
+    if(needle) yaw.value=String(b.needle_yaw_deg);
+    document.querySelector('#pair').textContent=b.label;
+    const coords=b.ports_m.map(p=>p.map(x=>x.toFixed(6)).join(', '));
+    document.querySelector('#ports').innerText='RCM（世界坐标，m）\n左 ['+coords[0]+']\n右 ['+coords[1]+']';
+    const angles=q=>q.map(x=>x.toFixed(3)).join(', ');
+    document.querySelector('#source').innerText='起始姿态 '+b.candidate+'（rad）\n左臂 '+angles(b.left_arm_start_rad)+'\n左腕 '+angles(b.wrist_start_rad)+'\n右臂 '+angles(b.right_arm_start_rad)+'\n'+b.source;
+    document.querySelector('#view').src='data:image/jpeg;base64,'+state.image;
+    document.querySelector('#metrics').textContent='仿真 '+state.time_s.toFixed(2)+' 秒　·　环心相对起点 '+state.lift_mm.toFixed(1)+' mm　·　接触钳瓣 '+state.jaws+'/2　·　右器械轴向位移 '+state.right_insertion_mm.toFixed(2)+' mm';
+    document.querySelector('#next').textContent=state.next?'下一步 · '+names[state.next]:'路径已结束';
+    statusLine.textContent=state.last==='settle'?(state.seated?'套柱成功，环已脱离钳瓣并稳定落在平台上。':'尚未达到套柱静置条件。'):'已完成：'+names[state.last];
+    buttons.forEach(b=>b.disabled=b.dataset.action==='next'&&!state.next);
+    if(needle){
+      document.querySelector('#metrics').textContent='质心高度变化 '+state.lift_mm.toFixed(1)+' mm　·　接触钳瓣 '+state.jaws+'/2　·　距目标中心 '+state.target_error_mm.toFixed(1)+' mm　·　搬运段最大相对位移 '+state.max_carry_slip_mm.toFixed(1)+' mm';
+      if(state.last==='settle')statusLine.textContent=state.placed?'搬运通过，工件已释放并停在目标区。':'尚未满足夹取、移送与稳定放置条件。';
+    }
+    layout.disabled=save.disabled=false;
+    yaw.disabled=!needle;
+  }catch(e){statusLine.textContent=e.message;}
+}
+buttons.forEach(b=>b.addEventListener('click',()=>act(b.dataset.action)));
+layout.addEventListener('change',()=>act('layout'));
+yaw.addEventListener('change',()=>act('layout'));
+save.addEventListener('click',()=>{
+  const {image,...result}=state;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+  const link=document.createElement('a');link.href=url;link.download=state.baseline.task+'-'+state.baseline.layout+'-r'+state.revision+'.json';link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+act('state');
+</script>
+</html>

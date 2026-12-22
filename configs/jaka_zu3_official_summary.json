@@ -1,0 +1,209 @@
+{
+  "name": "jaka_zu3",
+  "actuated_joints": [
+    {
+      "name": "joint_1",
+      "parent": "Link_0",
+      "child": "Link_1",
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.15055
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -6.28,
+      "upper": 6.28,
+      "velocity": 3.14,
+      "effort": 2000.0
+    },
+    {
+      "name": "joint_2",
+      "parent": "Link_1",
+      "child": "Link_2",
+      "origin_xyz": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        1.5708,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -1.48,
+      "upper": 4.62,
+      "velocity": 3.14,
+      "effort": 1500.0
+    },
+    {
+      "name": "joint_3",
+      "parent": "Link_2",
+      "child": "Link_3",
+      "origin_xyz": [
+        0.248,
+        0.0,
+        0.0
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -3.05,
+      "upper": 3.05,
+      "velocity": 3.14,
+      "effort": 1500.0
+    },
+    {
+      "name": "joint_4",
+      "parent": "Link_3",
+      "child": "Link_4",
+      "origin_xyz": [
+        0.228,
+        1.1925e-05,
+        -0.115
+      ],
+      "origin_rpy": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -1.48,
+      "upper": 4.62,
+      "velocity": 3.84,
+      "effort": 1000.0
+    },
+    {
+      "name": "joint_5",
+      "parent": "Link_4",
+      "child": "Link_5",
+      "origin_xyz": [
+        0.0,
+        -0.1175,
+        0.0
+      ],
+      "origin_rpy": [
+        1.5708,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -6.28,
+      "upper": 6.28,
+      "velocity": 3.84,
+      "effort": 1000.0
+    },
+    {
+      "name": "joint_6",
+      "parent": "Link_5",
+      "child": "Link_6",
+      "origin_xyz": [
+        0.0,
+        0.1065,
+        0.0
+      ],
+      "origin_rpy": [
+        -1.5708,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lower": -6.28,
+      "upper": 6.28,
+      "velocity": 3.84,
+      "effort": 1000.0
+    }
+  ],
+  "links": {
+    "world": {
+      "visual_mesh": null,
+      "collision_mesh": null
+    },
+    "Link_0": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_0.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_0.STL"
+    },
+    "Link_1": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_1.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_1.STL"
+    },
+    "Link_2": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_2.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_2.STL"
+    },
+    "Link_3": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_3.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_3.STL"
+    },
+    "Link_4": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_4.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_4.STL"
+    },
+    "Link_5": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_5.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_5.STL"
+    },
+    "Link_6": {
+      "visual_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_6.STL",
+      "collision_mesh": "package://jaka_description/meshes/jaka_zu3_meshes/Link_6.STL"
+    }
+  },
+  "joint_limits": {
+    "lower": [
+      -6.28,
+      -1.48,
+      -3.05,
+      -1.48,
+      -6.28,
+      -6.28
+    ],
+    "upper": [
+      6.28,
+      4.62,
+      3.05,
+      4.62,
+      6.28,
+      6.28
+    ],
+    "velocity": [
+      3.14,
+      3.14,
+      3.14,
+      3.84,
+      3.84,
+      3.84
+    ]
+  }
+}

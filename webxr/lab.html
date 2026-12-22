@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>双臂实验台 · 数字孪生</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142e40;background:#eaf0f3;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:18px;padding:13px 3%;background:#102838;color:#e5f3fc}
+header b{font-size:17px}header a{color:#abccde;text-decoration:none}header span{margin-left:auto;font-size:12px;color:#94ddc8}
+main{margin:20px auto;width:min(95%,1500px);display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px}
+.card{background:white;border-radius:15px;border:1px solid #d7e2e8;overflow:hidden}
+aside{padding:18px}h1,h2,p{margin:0}h1{font-size:20px}h2{font-size:15px;margin-bottom:9px}small,.sub{color:#577180;font-size:12px}
+.viewer{position:relative;background:radial-gradient(ellipse at 52% 52%,#29445a,#091c2b 85%);height:clamp(370px,57vh,680px);color:#e7f2f9;overflow:hidden}
+canvas{height:100%;width:100%;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+#labels{position:absolute;inset:0;pointer-events:none}.mark{position:absolute;transform:translate(-50%,-50%);background:#0e2235d9;border:1px solid #6d8598;font-weight:600;min-width:24px;text-align:center;color:#d7e1ea;border-radius:12px}
+.port:after{content:'';width:8px;height:8px;position:absolute;top:calc(100% + 6px);left:calc(50% - 4px);border-radius:100%;background:#f9d375;box-shadow:0 0 0 3px #f9d37555}
+#sceneName,.cameras,#hint,#phaseTag{position:absolute;z-index:1}#sceneName{top:17px;left:20px;font-size:16px;font-weight:650}#sceneName small{color:#a2becd;display:block;margin-top:4px;font-weight:400}
+.cameras{right:14px;top:15px;display:flex;gap:5px}.cameras button{color:#d0e7f7;font-size:12px;background:#243e51;border:1px solid #50687a;padding:5px 10px}
+#hint{bottom:17px;right:18px;color:#b6ccd8;font-size:12px}#phaseTag{bottom:15px;left:18px;border-radius:6px;background:#061624b8;padding:5px 12px}
+button,select{font:inherit;cursor:pointer;border:1px solid #cad9e1;border-radius:8px;background:white;padding:8px 11px;color:#153347}button:hover,select:hover{border-color:#14826d}button:disabled,select:disabled{opacity:.48;cursor:default}button.primary{background:#067b67;color:white;border-color:#067b67;font-weight:600}
+select{display:block;width:100%;margin:4px 0 10px}.pair,.actions,.line{display:flex;gap:9px;align-items:center}.pair>*{flex:1}.line{justify-content:space-between}.line strong{font-size:16px}label{font-size:13px;color:#3d5565}
+#play{min-width:128px}.controls{padding:16px 20px}#scrub{width:100%;margin:11px 0 14px;accent-color:#087a68}#status{color:#28576b;margin-top:10px;font-size:13px}#status.error{color:#ad402f}
+#state{color:#057662;font-size:12px;font-weight:600}#load{width:100%;margin:3px 0 12px}.actions{flex-wrap:wrap}.actions #export{margin-left:auto}
+hr{border:none;height:1px;background:#e1e8ec;margin:14px 0}
+.readout{padding:12px 14px;margin:8px 0;background:#f2f6f8;border-radius:10px;border-left:4px solid #f1973d}
+.readout.green{border-color:#14ac80}.readout b{font-size:16px}.values{margin-top:9px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.values span{display:block;color:#55707e;font-size:12px}.values strong{font-weight:600;font-size:16px}
+details{margin-top:10px}summary{cursor:pointer;color:#284d60}details p{margin-top:7px;overflow-wrap:anywhere}
+#outcome{padding:10px;background:#e8f7ef;margin:12px 0 0;border-radius:8px;color:#006951}#outcome.fail{background:#fff0e9;color:#992f15}
+#history{display:flex;flex-wrap:wrap;gap:5px;padding-top:10px}#history button{font-size:12px;padding:4px 7px}
+#editor{position:absolute;inset:0;background:#0d2637;z-index:3;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:13px 20px;gap:8px}
+#map{width:100%;height:100%;touch-action:none;user-select:none}
+#map [data-object]{cursor:grab}#map [data-object]:active{cursor:grabbing}
+#map text{font-family:system-ui,"Microsoft YaHei",sans-serif;pointer-events:none}
+#editor small{color:#aed0df}#editor button{background:#223f52;color:#fff;border-color:#547182;padding:4px 10px}
+#edit{width:100%;background:#e8f6f2;color:#006752;font-weight:600;margin:3px 0 7px}
+#objectFields{margin:4px 0 6px}#objectFields .pair>label:first-child{flex:1.4}
+#clearance{margin:10px 0 4px;background:#edf4f8;color:#2c536b;padding:8px 12px;border-radius:8px;font-size:13px}
+#clearance.warn{background:#fff1da;color:#8c4603}#clearance.hit{background:#ffe5df;color:#972617}
+#closest{padding:3px 7px;font-size:12px;margin-left:6px}
+#hotspot{pointer-events:none;position:absolute;transform:translate(-50%,-50%);border:2px solid #ffb548;width:26px;height:26px;border-radius:50%;box-shadow:0 0 0 5px #ffae3844}
+#hotspot.hit{border-color:#ff4a40;box-shadow:0 0 0 5px #ff4a4044}
+[hidden]{display:none!important}
+@media(max-width:900px){main{grid-template-columns:1fr}.viewer{height:50vh}aside{grid-row:2}.actions #export{margin-left:0}#sceneName{font-size:14px}header span,#hint{display:none}.cameras{top:auto;bottom:14px}.cameras button{padding:4px 6px}#phaseTag{display:none;left:8px;font-size:12px}#play{min-width:auto}.controls{padding:12px}.actions{gap:5px}.actions button{padding:7px}}
+</style>
+<header><a href="/">‹ 桌面孪生</a><b>双臂实验台</b><a href="/patch.html" target="_blank" rel="noopener">薄片下落 ↗</a><a href="/pick.html" target="_blank" rel="noopener">柔性片夹取 ↗</a><span>本机仿真　 /　MuJoCo　·　1 ms</span></header>
+<main>
+<div class="card">
+<section class="viewer">
+<div id="sceneName">正在载入实验台…</div>
+<div class="cameras"><button id="whole">双臂全景</button><button id="iso">斜视</button><button id="topView">俯视</button><button id="side">侧视</button><button id="near">近看</button></div>
+<canvas id="view" aria-label="双臂机器人与器械局部场景"></canvas><div id="labels"></div>
+<div id="phaseTag">初始化</div><div id="hint">拖动旋转　·　滚轮缩放</div>
+<div id="hotspot" hidden></div>
+<div id="editor" hidden>
+<div class="line"><strong>台面布置　<small>俯视 · 170 × 102 mm</small></strong><button id="closeEdit">返回三维</button></div>
+<svg id="map" viewBox="-101 -58 202 116" aria-label="拖动四根目标柱及两个起始环"></svg>
+<div class="line"><span id="selection"></span><small>向右 +X　向上 +Y　每格 5 mm</small></div>
+</div>
+</section>
+<section class="controls">
+<div class="line"><strong id="phase">等待开始</strong><span id="time">0.00 s</span></div>
+<input type="range" id="scrub" value="0" min="0" max="0" aria-label="查看已仿真的时间点">
+<div class="actions">
+<button id="play" class="primary" disabled>连续运行</button><button id="step" disabled>下一步</button><button id="reset" disabled>重置</button><button id="export" disabled>导出 JSON</button>
+</div>
+<p id="status" role="status">首次使用需要载入钳瓣碰撞网格，请稍候。</p>
+<div id="clearance" hidden><span id="distance"></span><button id="closest" hidden>回看最近点</button></div>
+<div id="outcome" hidden></div>
+<details><summary>动作记录 · 点击回看</summary><div id="history"></div></details>
+</section></div>
+<aside class="card">
+<div class="line"><h1>实验设置</h1><span id="state">准备中</span></div>
+<p class="sub">更改设置后点击“载入任务”重新开始。</p>
+<hr>
+<label>任务<select id="task"><option value="ring">双环套柱</option><option value="arc">双钝弧形件放置</option></select></label>
+<label>RCM 入口<select id="rcm"><option>C7</option><option>R7</option></select></label>
+<div id="rings">
+<div class="pair"><label>橙环目标<select id="orange"><option>A</option><option selected>B</option><option>C</option><option>D</option></select></label>
+<label>绿环目标<select id="green"><option selected>A</option><option>B</option><option>C</option><option>D</option></select></label></div>
+<label>执行顺序<select id="order"><option value="01">橙环先行</option><option value="10">绿环先行</option></select></label>
+<div class="pair">
+<label>台面 X<select id="boardX"></select></label>
+<label>台面 Y<select id="boardY"></select></label>
+<label>柱排 Y<select id="postY"></select></label>
+</div>
+<button id="edit" disabled>拖动布置 · 单柱与起始环</button>
+<div id="objectFields" hidden>
+<div class="pair"><label>对象<select id="object"></select></label><label>ΔX mm<select id="localX"></select></label><label>ΔY mm<select id="localY"></select></label></div>
+<div class="line"><label><input type="checkbox" id="autoPlan" checked> 松手自动规划</label><button id="zeroObjects">对象归零</button></div>
+</div>
+<p class="sub" id="changes">单位 mm · 柱排相对台面移动。各对象可单独偏移 ±5 mm。</p>
+</div>
+<div id="arcs" hidden>
+<div class="pair"><label>初角绝对值<select id="angle"><option>23</option><option>27</option></select></label><label>单件质量 g<select id="mass"><option>0.45</option><option selected>0.55</option></select></label></div>
+<label>X 方向扰动<select id="dx"><option value="0">−0.5 mm</option><option value="1">+0.5 mm</option></select></label>
+<p class="sub">橙件 B、绿件 D，绿件先行。摩擦系数 0.85，使用已验证的小幅补偿。</p>
+</div>
+<button id="load" disabled>载入任务</button>
+<p class="sub" id="audit" hidden></p>
+<hr>
+<h2>接触与落点</h2><div id="metrics"></div>
+<details open><summary>当前入口 · 世界坐标 mm</summary><p id="ports" class="sub"></p></details>
+<details><summary>模型与验证范围</summary><p class="sub">170 × 102 mm 台面。左侧 CAD 钳瓣操作，右侧电刀配合定位。标准路线沿用离线几何复核并比较参考摘要。新布局在载入时重新求解左臂，沿用右臂路径，对两臂做离散几何检查。全景显示插值关节的正运动学，局部由 MuJoCo 重算接触，没有真机连接。</p></details>
+</aside></main>
+<script type="module" src="/lab.js"></script></html>

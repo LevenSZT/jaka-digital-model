@@ -1,0 +1,225 @@
+units:
+  length: m
+  angle: radian
+  source: official_jaka_ros2_zu3
+
+official_assets:
+  urdf: external/jaka_ros2_zu3/src/jaka_description/urdf/jaka_zu3.urdf
+  meshes: external/jaka_ros2_zu3/src/jaka_description/meshes/jaka_zu3_meshes
+  moveit_config: external/jaka_ros2_zu3/src/jaka_zu3_moveit_config/config
+  summary: configs/jaka_zu3_official_summary.json
+
+conventions:
+  world_frame: cell_world
+  up_axis: z
+  gravity_axis: -z
+  dh_convention: modified
+  dh_parameter_order: [a, alpha, d, theta_offset]
+  note: >
+    DH values are adjusted from the official JAKA Zu3 URDF joint origins and
+    match the official URDF FK within a few millimeters for recorded snapshots.
+    For exact official FK/collision, consume the URDF chain directly or import
+    the URDF into MuJoCo/MoveIt.
+
+world:
+  origin:
+    translation: [0.0, 0.0, 0.0]
+    rpy: [0.0, 0.0, 0.0]
+
+frame:
+  name: support_frame
+  size: [0.1, 0.36, 0.1]
+  origin_in_world:
+    translation: [0.0, 0.0, 0.04]
+    rpy: [0.0, 0.0, 0.0]
+
+# Visual reference only; dimensions are provisional, not collision geometry.
+scene_reference:
+  ground_z: -0.80
+  pedestal:
+    center: [0.0, 0.0, -0.405]
+    size: [0.36, 0.60, 0.79]
+    color: [0.42, 0.46, 0.52]
+
+arm_common:
+  name: jaka_zu3_official
+  dof: 6
+  dh:
+    convention: modified
+    parameters:
+      - [0.0, 0.0, 0.15055, 0.0]
+      - [0.0, 1.5708, 0.0, 0.0]
+      - [0.248, 0.0, 0.0, 0.0]
+      - [0.228, 0.0, -0.115, 0.0]
+      - [0.0, 1.5708, 0.1175, 0.0]
+      - [0.0, -1.5708, 0.1065, 0.0]
+  joint_limits:
+    lower: [-6.28, -1.48, -3.05, -1.48, -6.28, -6.28]
+    upper: [6.28, 4.62, 3.05, 4.62, 6.28, 6.28]
+    velocity: [3.14, 3.14, 3.14, 3.84, 3.84, 3.84]
+    moveit_default_velocity: [1.57, 1.57, 1.57, 1.57, 1.57, 1.57]
+  joint_offsets: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  joint_signs: [1, 1, 1, 1, 1, 1]
+  tool:
+    flange_frame_name: Link_6
+    tip_in_flange:
+      translation: [0.0, 0.0, 0.6]
+      rpy: [0.0, 0.0, 0.0]
+    shaft_in_flange:
+      translation: [0.0, 0.0, 0.35]
+      rpy: [0.0, 0.0, 0.0]
+    shaft_axis_local: [0.0, 0.0, 1.0]
+    shaft_length: 0.0
+
+arms:
+  left:
+    enabled: true
+    robot_id: robot_112
+    instrument:
+      urdf: grip_urdf/urdf/夹爪器械.urdf
+      root_link: base_link
+      # Roll: controller local Z directly drives join_roll_1.
+      # Remaining pitch/yaw use this provisional controller-to-distal basis.
+      wrist_basis: [[1, 0, 0], [0, 0, 1], [0, -1, 0]]
+      gripper_opening: 1.0
+      q: [0.0, 0.0, 0.0, 0.0, 0.0]
+      mount_in_flange:
+        translation: [0.0, 0.0, 0.064]
+        rpy: [0.0, 0.0, 0.0]
+        translation_source: user_confirmed_64mm_to_base_link
+        yaw_calibrated: false
+      tcp:
+        link: link_pitch_5
+        translation: [0.0, 0.04, 0.0]
+        calibrated: false
+        source: provisional_distal_mesh_reference
+      shaft:
+        link: link_roll_1
+        translation: [0.0, 0.0, 0.0]
+        axis: [0.0, 0.0, 1.0]
+        end_translation: [0.0, 0.0, 0.44335]
+    base_pose_in_world:
+      translation: [0.0, -0.18, 0.04]
+      rpy: [1.5708, 1.5708, 0.0]
+    home_q: [4.249440850859513, 0.811571999927168, -1.212202217983545, 1.368142410454681, 2.573622193215297, 0.690510380267732]
+
+  right:
+    enabled: true
+    robot_id: robot_111
+    solid_tool:
+      kind: electrocautery
+      total_length: 0.517
+      length_definition: flange_to_axial_envelope_including_adapter
+      mount_in_flange:
+        translation: [0.0, 0.0, 0.0]
+        rpy: [0.0, 0.0, 0.0]
+      adapter_stage1_length: 0.025
+      adapter_stage1_diameter: 0.069
+      adapter_stage2_length: 0.040
+      adapter_stage2_diameter: 0.040
+      shaft_diameter: 0.0052
+      electrode_shape: hook
+      electrode_length: 0.006
+      electrode_diameter: 0.0015
+      hook_radius: 0.003
+      hook_angle_deg: 135.0
+      tcp_definition: hook_free_end_center_uncalibrated
+      provisional_parameters:
+        adapter_stage1_diameter: approximated_from_official_flange_mesh_69mm
+        electrode_length: placeholder
+        electrode_diameter: placeholder
+        hook_radius: placeholder
+        hook_angle_deg: placeholder
+        hook_plane: XZ_plane_pending_actual_mount_orientation
+    base_pose_in_world:
+      translation: [0.0, 0.18, 0.04]
+      rpy: [-1.5708, 1.5708, 0.0]
+    home_q: [-0.878569440935222, 3.028603662583588, 0.27546994468564, 1.4079046069364118, -2.61218357388518, -0.8660356134974408]
+
+  assistant:
+    enabled: true
+    robot_id: null
+    model: jaka_minicobo
+    solid_tool:
+      kind: binocular_endoscope
+      total_length: 0.542
+      mount_in_flange:
+        translation: [0.0, 0.0, 0.0]
+        rpy: [0.0, 0.0, 0.0]
+      adapter_length: 0.090
+      adapter_width: 0.040
+      adapter_height: 0.040
+      chamfer: 0.004
+      shaft_diameter: 0.010
+      baseline: 0.012
+      lens_diameter: 0.003
+      head:
+        width: 0.018
+        height: 0.010
+        length: 0.008
+        chamfer: 0.001
+      provisional_parameters:
+        adapter_width: placeholder
+        adapter_height: placeholder
+        chamfer: placeholder_four_longitudinal_edges
+        lens_diameter: placeholder
+        head: widened_head_placeholder_for_12mm_baseline_on_10mm_shaft
+    official_assets:
+      urdf: external/jaka_ros2_zu3/src/jaka_description/urdf/jaka_minicobo.urdf
+      meshes: external/jaka_ros2_zu3/src/jaka_description/meshes/jaka_minicobo_meshes
+    base_pose_in_world:
+      translation: [0.0, 0.0, 0.09]
+      rpy: [0.0, 0.0, 3.14159]
+    # Aim at the initial left/right tool-tip midpoint from 255 mm above/front.
+    # Re-aimed after the calibrated left-arm RCM reference pose changed.
+    home_q: [0.563498966938704, 0.219273113360299, -1.756820617334374, -0.419189970885564, -1.114947604855360, 2.115929841775039]
+    joint_limits:
+      lower: [-6.28, -2.09, -2.27, -6.28, -2.09, -6.28]
+      upper: [6.28, 2.09, 2.27, 6.28, 2.09, 6.28]
+      velocity: [1.57, 1.57, 1.57, 1.57, 1.57, 1.57]
+    tool:
+      tip_in_flange:
+        translation: [0.0, 0.0, 0.542]
+        rpy: [0.0, 0.0, 0.0]
+      shaft_in_flange:
+        translation: [0.0, 0.0, 0.09]
+        rpy: [0.0, 0.0, 0.0]
+      shaft_axis_local: [0.0, 0.0, 1.0]
+      shaft_length: 0.452
+      endoscope:
+        type: binocular
+        length: 0.452
+        diameter: 0.010
+        baseline: 0.012
+        camera_side_axis_local: [1.0, 0.0, 0.0]
+        camera_forward_axis_local: [0.0, 0.0, 1.0]
+
+rcm:
+  left:
+    # Calibrated on the selected left-arm reference pose below. The point is
+    # on the abdomen ellipsoid and lies on the 0.4 m shaft-axis RCM offset.
+    position: [-0.530900102545907, -0.130498680732101, -0.298750034690697]
+    calibrated: true
+    source: offline_kinematic_selection
+  right:
+    position: [0.0, 0.0, 0.0]
+    calibrated: false
+  assistant:
+    position: null
+    calibrated: false
+
+abdomen:
+  model_type: ellipsoid
+  pose_in_world:
+    translation: [-0.7, 0.0, -0.35]
+    rpy: [0.0, 0.0, 0.0]
+  ellipsoid_radii: [0.25, 0.2, 0.15]
+
+visualization:
+  axis_length: 0.1
+  colors:
+    left_arm: [0.9, 0.2, 0.2]
+    right_arm: [0.2, 0.4, 0.9]
+    assistant_arm: [0.2, 0.8, 0.4]
+    support_frame: [0.4, 0.4, 0.4]
+    abdomen: [0.8, 0.8, 0.5]

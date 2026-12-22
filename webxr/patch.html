@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>柔性片下落实验 · 双臂实验台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3f5;color:#112f42;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112a3a;color:white;padding:14px 4%;display:flex;align-items:center;gap:22px}
+a{color:#a1e2d6;text-decoration:none}header span{margin-left:auto;color:#bcd3de;font-size:13px}
+main{width:min(1150px,94%);margin:28px auto}h1{font-size:26px;margin:0}p{margin:6px 0 15px;color:#506879}
+article{background:white;border:1px solid #d8e4e9;border-radius:16px;overflow:hidden;display:grid;grid-template-columns:1fr 295px}
+section{position:relative;min-width:0;background:radial-gradient(ellipse at center,#264961,#0c2233);color:white}
+canvas{width:100%;height:clamp(350px,55vh,600px);display:block;cursor:grab;touch-action:none}
+#tag,#tip{position:absolute;left:18px;top:16px;pointer-events:none}#tip{top:auto;bottom:14px;font-size:13px;color:#bdd7e1}
+aside{padding:22px}select,button{border-radius:8px;border:1px solid #bbcfda;background:white;padding:9px 12px;color:inherit;font:inherit;cursor:pointer}
+select{width:100%;margin:8px 0 16px}#play{background:#006c62;color:white;min-width:95px;border:none}
+footer{grid-column:1/-1;display:flex;gap:16px;align-items:center;padding:18px;background:white}input{flex:1;min-width:30px;accent-color:#047968}
+output{min-width:100px;text-align:right}aside div{padding:12px 0;border-top:1px solid #e0e9ed;color:#526e7e;font-size:13px}
+strong{display:block;color:#12374b;font-size:21px}small{display:block;color:#53707f;margin-top:15px}
+@media(max-width:760px){article{display:flex;flex-direction:column}aside{padding:10px 18px}aside div{display:inline-block;margin-right:14px}strong{font-size:16px}header span{display:none}footer{gap:6px;padding:12px}}
+</style>
+<header><a href="/lab.html">‹ 双臂实验台</a><b>柔性片实验</b><span>MuJoCo　/　离线物理回放</span></header>
+<main><h1>柔性片落到支撑点后会怎样变形？</h1>
+<p>对比平面和支撑柱，观察 30 × 30 mm 自由薄片在重力下的运动。拖动时间条可查看任意记录帧。</p>
+<article>
+<section><canvas id="view" aria-label="柔性片的三维变形回放"></canvas><div id="tag">正在读取结果…</div><div id="tip">拖动旋转　·　滚轮缩放　·　底面网格 5 mm</div></section>
+<aside><label>试验条件<select id="mode"><option value="support">支撑柱　0.10 ms</option><option value="flat">平面　0.10 ms</option><option value="refined">支撑柱　0.05 ms</option></select></label>
+<div>当前最高点与最低点的高度差<strong id="span"></strong></div><div>当前高度范围<strong id="range"></strong></div><div>全程最大接触重叠<strong id="depth"></strong></div><div>全程最大边长变化率<strong id="strain"></strong></div>
+<small>11 × 11 个节点，质量 0.4 g。每 2 ms 记录一帧，回放慢速约 25 倍。图中只画出落点附近的台面和支撑。</small></aside>
+<footer><button id="play">播放</button><input id="time" aria-label="回放时间" type="range" min="0" max="80" value="80"><output id="clock"></output><button id="reset">复位</button></footer>
+</article><p>这是柔性材料的初步接触实验。材料参数未经实测标定，未验证钳瓣夹取纱布。末帧仅表示 160 ms 时的状态。</p></main>
+<script type="module" src="/patch.js"></script></html>

@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pico-teleop"
+version = "0.1.0"
+description = "Minimal Pico controller receiver and teleoperation input utilities."
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23", "PyYAML>=6", "scipy>=1.9"]
+
+[project.optional-dependencies]
+simulation = ["mujoco==3.3.7"]
+
+[project.scripts]
+pico-print-pose = "pico_teleop.cli.print_pose:main"
+pico-record-raw = "pico_teleop.cli.record_raw:main"
+
+[tool.setuptools.packages.find]
+include = ["pico_teleop*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

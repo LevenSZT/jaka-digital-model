@@ -1,0 +1,14 @@
+{
+  "label": "微调左入口 · 右入口 7（姿态 2）",
+  "frame": "world",
+  "units": "m",
+  "selection": "outputs/workspace/dual_rcm/left_refinement_validation.json",
+  "start_candidate": "wrist_plus",
+  "needle_layouts": {
+    "shift": "outputs/workspace/needle_plans/shift/release_16mm/wrist_plus/bilateral/ring_plan.json"
+  },
+  "layouts": {
+    "nominal": "outputs/workspace/dual_rcm/approach_postures/nominal/wrist_plus/bilateral/ring_plan.json",
+    "shift": "outputs/workspace/dual_rcm/approach_postures/shift/wrist_plus/bilateral/ring_plan.json"
+  }
+}

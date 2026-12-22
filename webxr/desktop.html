@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robot Twin Desktop Mirror</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #101214;
+      --panel: #171d22;
+      --line: #2a343c;
+      --text: #edf3f6;
+      --muted: #9aa8b2;
+      --good: #5bd384;
+      --bad: #ff6b6b;
+      --accent: #62b7ff;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    .hud {
+      position: fixed;
+      left: 16px;
+      top: 16px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--panel) 88%, transparent);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.24);
+      font-size: 14px;
+    }
+    button {
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      background: #12324a;
+      color: var(--text);
+      padding: 7px 10px;
+      font-weight: 650;
+    }
+    .muted { color: var(--muted); }
+    .ok { color: var(--good); }
+    .bad { color: var(--bad); }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div class="hud">
+    <strong>Desktop Twin</strong>
+    <span class="muted">WS</span><span id="wsStatus" class="bad">off</span>
+    <span class="muted">IK</span><span id="ikStatus" class="muted">idle</span>
+    <span class="muted">REC</span><span id="recordStatus" class="muted">idle</span>
+    <button id="resetView">Reset View</button>
+    <button id="scopeView" aria-pressed="false">内窥镜视野 (E)</button>
+    <button id="demoBtn">Start Demo</button>
+    <button id="recordBtn">Start Record</button>
+    <button id="stopBtn">Stop</button>
+    <a id="ringExercise" href="/ring.html" hidden>套环物理练习</a>
+    <a id="needleExercise" href="/ring.html?task=needle" hidden>虚拟弯针搬运</a>
+    <a id="labExercise" href="/lab.html" hidden style="color:#64e0c2">双臂实验台</a>
+    <script>fetch('/ring/available').then(r => { if(r.ok) { for(const id of ['ringExercise','needleExercise']) document.getElementById(id).hidden=false; if(['127.0.0.1','localhost'].includes(location.hostname)) document.getElementById('labExercise').hidden=false; }}).catch(()=>{});</script>
+  </div>
+
+  <div style="position:fixed;right:12px;top:70px;z-index:10;background:#16212de8;padding:12px;border-radius:8px;color:white;max-width:290px;font:13px sans-serif">
+    <b>左臂操作 / 腕部仿真映射</b><br>
+    <button onclick="manualZero()">姿态归零</button>
+    <div>Roll <input id="wroll" type="range" min="-150" max="150" value="0" oninput="manualSend()"></div>
+    <div>Yaw <input id="wyaw" type="range" min="-40" max="40" value="0" oninput="manualSend()"></div>
+    <div>Pitch <input id="wpitch" type="range" min="-40" max="40" value="0" oninput="manualSend()"></div>
+    <div>夹紧 <input id="wgrip" type="range" min="0" max="1" step="0.02" value="0" oninput="manualSend()"></div>
+    <div>TCP 步长 <input id="nudgeStep" type="number" min="0.2" max="10" step="0.2" value="2" style="width:45px"> mm（世界坐标）</div>
+    <button onclick="manualMove(0,-.005)">X−</button><button onclick="manualMove(0,.005)">X+</button>
+    <button onclick="manualMove(1,-.005)">Y−</button><button onclick="manualMove(1,.005)">Y+</button>
+    <button onclick="manualMove(2,-.005)">Z−</button><button onclick="manualMove(2,.005)">Z+</button>
+    <div id="trainingControls" hidden>
+      <button onclick="approachRing()">对准环边上方</button><button onclick="resetTraining()">重置套环</button>
+      <div id="taskStatus"></div>
+      <small>青色为简化物理钳口。非真实传动标定；训练场景默认不冻结 RCM。</small>
+    </div>
+  </div>
+  <script>
+    const canvas = document.getElementById("scene");
+    const wsStatusEl = document.getElementById("wsStatus");
+    const ikStatusEl = document.getElementById("ikStatus");
+    const recordStatusEl = document.getElementById("recordStatus");
+    const resetViewBtn = document.getElementById("resetView");
+    const demoBtn = document.getElementById("demoBtn");
+    const recordBtn = document.getElementById("recordBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const params = new URLSearchParams(location.search);
+    const gl = canvas.getContext("webgl", { antialias: true });
+    if (!gl) throw new Error("WebGL unavailable");
+
+    let lineProgram = null;
+    let lineBuffer = null;
+    let meshProgram = null;
+    let meshBuffer = null;
+    let simState = null;
+    let ws = null;
+    let scopeView = false;
+    function setScopeView(enabled) {
+      scopeView = enabled && !!simState?.arms?.find(a=>a.endoscope);
+      const button = document.getElementById("scopeView");
+      button.textContent = scopeView ? "返回外部视野 (E)" : "内窥镜视野 (E)";
+      button.setAttribute("aria-pressed", String(scopeView));
+    }
+    let camera = {
+      yaw: 0.0,
+      pitch: -0.08,
+      distance: 2.15,
+      target: [0, 0.0, -1.45]
+    };
+    let drag = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let demoTimer = null;
+    let demoStartedAt = 0;
+    let demoOrigins = null;
+    let autoStarted = false;
+    let manualTarget = null;
+    let manualTimer = null;
+    let manualInitialized = false;
+    const meshCache = new Map();
+    const scenePlacement = {
+      viewerCellX: 1.15,
+      viewerCellY: 0.0,
+      viewerCellZ: -0.82
+    };
+
+    initRenderers();
+    resize();
+    window.addEventListener("resize", resize);
+    document.getElementById('scopeView').addEventListener('click', () => setScopeView(!scopeView));
+    window.addEventListener('keydown', event => {
+      if (event.repeat || /INPUT|TEXTAREA|SELECT/.test(event.target.tagName) || event.target.isContentEditable) return;
+      if (event.key.toLowerCase() === 'e') { event.preventDefault(); setScopeView(!scopeView); }
+    });
+    resetViewBtn.addEventListener("click", resetFrontView);
+    demoBtn.addEventListener("click", () => startDemo(readDuration()));
+    recordBtn.addEventListener("click", () => startRecording(readDuration()));
+    stopBtn.addEventListener("click", stopAll);
+    canvas.addEventListener("pointerdown", (event) => {
+      if (scopeView) return;
+      drag = { x: event.clientX, y: event.clientY, yaw: camera.yaw, pitch: camera.pitch };
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (!drag || scopeView) return;
+      camera.yaw = drag.yaw + (event.clientX - drag.x) * 0.006;
+      camera.pitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.004, -1.15, 0.25);
+    });
+    canvas.addEventListener("pointerup", () => { drag = null; });
+    canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      if (scopeView) return;
+      camera.distance = clamp(camera.distance * Math.exp(event.deltaY * 0.001), simState?.task ? 0.08 : 0.8, 4.5);
+    }, { passive: false });
+
+    loadSimState();
+    connectWebSocket();
+    requestAnimationFrame(render);
+
+    async function loadSimState() {
+      try {
+        const response = await fetch("/sim_state", { cache: "no-store" });
+        simState = await response.json();
+        ensureMeshesLoaded();
+        resetFrontView();
+        maybeStartAutoRun();
+      } catch (err) {
+        simState = { arms: [], frame: null, abdomen: null };
+      }
+    }
+
+    function connectWebSocket() {
+      const wsUrl = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
+      ws = new WebSocket(wsUrl);
+      ws.addEventListener("open", () => {
+        wsStatusEl.textContent = "on";
+        wsStatusEl.className = "ok";
+        maybeStartAutoRun();
+      });
+      ws.addEventListener("close", () => {
+        manualInitialized = false;
+        clearInterval(manualTimer);
+        wsStatusEl.textContent = "off";
+        wsStatusEl.className = "bad";
+        setTimeout(connectWebSocket, 1000);
+      });
+      ws.addEventListener("error", () => {
+        wsStatusEl.textContent = "err";
+        wsStatusEl.className = "bad";
+      });
+      ws.addEventListener("message", (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "sim_state" || data.type === "sim_state_update") {
+            simState = data;
+            document.getElementById('trainingControls').hidden = !data.task;
+            if (data.task) {
+              const t = data.task;
+              document.getElementById('taskStatus').textContent = t.physics_error ? `物理错误: ${t.physics_error}` :
+                `接触钳口 ${t.jaw_contacts.length}/2 · ${t.success ? '套环成功' : t.dropped ? '掉落，请重置' : t.ever_lifted ? '已提起' : '待抓取'} · 跟随误差 ${(t.tracking_error_m*1000).toFixed(1)} mm`;
+            }
+            const ik = data.ik;
+            ikStatusEl.textContent = ik ? `${ik.arm} ${ik.success ? "ok" : ik.reason || (ik.accepted ? "分步跟踪" : "warn")}` : "state";
+            ikStatusEl.className = data.ik && !data.ik.success ? "bad" : "ok";
+            ensureMeshesLoaded();
+            if (!demoOrigins) maybeStartAutoRun();
+          }
+        } catch (err) {
+          return;
+        }
+      });
+    }
+
+    function resetFrontView() {
+      setScopeView(false);
+      if (simState && simState.task) {
+        camera = {yaw:0.25,pitch:-0.25,distance:0.45,target:cellToRender(simState.task.ring_position)};
+        return;
+      }
+      const centerCell = simState && simState.abdomen && simState.abdomen.center
+        ? simState.abdomen.center
+        : [-0.7, 0.0, -0.08];
+      const target = cellToRender(centerCell);
+      camera = {
+        yaw: 0.0,
+        pitch: -0.08,
+        distance: 2.15,
+        target: [target[0], target[1] + 0.04, target[2]]
+      };
+    }
+
+    function maybeStartAutoRun() {
+      if (autoStarted || !simState || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const shouldDemo = params.get("demo") === "1" || params.get("autoplay") === "1";
+      const shouldRecord = params.get("record") === "1";
+      if (!shouldDemo && !shouldRecord) return;
+      autoStarted = true;
+      const duration = readDuration();
+      setTimeout(() => {
+        if (shouldRecord) startRecording(duration);
+        if (shouldDemo) startDemo(duration);
+      }, 700);
+    }
+
+    function readDuration() {
+      const duration = Number(params.get("duration") || "30");
+      return Number.isFinite(duration) && duration > 0 ? duration : 30;
+    }
+
+    function resetTraining() {
+      stopAll();
+      document.getElementById("wgrip").value=0;
+      wsSend({type:"training_reset"});
+    }
+    function manualZero() {
+      clearInterval(manualTimer);
+      stopDemo();
+      const arm = simState?.arms.find(a => a.name === 'left');
+      if (!arm) return;
+      manualTarget = [...arm.tip];
+      for (const id of ['wroll','wyaw','wpitch']) document.getElementById(id).value = 0;
+      wsSend({type:'sim_begin_control',arm:'left'});
+      manualInitialized = true;
+    }
+    function manualMove(axis, amount) {
+      if (!manualInitialized) manualZero();
+      if (!manualTarget) return;
+      const step=Math.max(.2,Math.min(10,Number(document.getElementById('nudgeStep').value)||2));
+      manualTarget[axis] += amount*step/5;
+      manualSend();
+    }
+    function approachRing() {
+      if (!simState?.task) return;
+      manualZero();
+      const r=simState.task.ring_position;
+      manualTarget=[r[0]-.015,r[1],r[2]+.020];
+      document.getElementById('wgrip').value=0;
+      manualSend();
+    }
+    function manualSend() {
+      if (!manualInitialized) {
+        const arm=simState?.arms.find(a=>a.name==='left');
+        if (!arm) return;
+        manualTarget=[...arm.tip];
+        wsSend({type:'sim_begin_control',arm:'left'});
+        manualInitialized=true;
+      }
+      stopDemo();
+      clearInterval(manualTimer);
+      let updates=0;
+      manualTimer=setInterval(() => {
+        const rad=id=>Number(document.getElementById(id).value)*Math.PI/360;
+        const x=rad('wpitch'), y=rad('wyaw'), z=rad('wroll');
+        const cx=Math.cos(x),sx=Math.sin(x),cy=Math.cos(y),sy=Math.sin(y),cz=Math.cos(z),sz=Math.sin(z);
+        const q=[sx*cy*cz-cx*sy*sz,cx*sy*cz+sx*cy*sz,cx*cy*sz-sx*sy*cz,cx*cy*cz+sx*sy*sz];
+        wsSend({type:'sim_control',arm:'left',target_tip:manualTarget,wrist_delta:q,grip:Number(document.getElementById('wgrip').value)});
+        if (++updates>=40) clearInterval(manualTimer);
+      },100);
+    }
+
+    function startRecording(durationS) {
+      if (mediaRecorder && mediaRecorder.state === "recording") return;
+      if (!canvas.captureStream || !window.MediaRecorder) {
+        recordStatusEl.textContent = "unsupported";
+        recordStatusEl.className = "bad";
+        return;
+      }
+      recordedChunks = [];
+      const stream = canvas.captureStream(30);
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+      mediaRecorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorder.addEventListener("dataavailable", (event) => {
+        if (event.data && event.data.size > 0) recordedChunks.push(event.data);
+      });
+      mediaRecorder.addEventListener("stop", saveRecording);
+      mediaRecorder.start(1000);
+      recordStatusEl.textContent = "recording";
+      recordStatusEl.className = "bad";
+      if (durationS > 0) {
+        setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+        }, durationS * 1000 + 1200);
+      }
+    }
+
+    function saveRecording() {
+      if (!recordedChunks.length) return;
+      const blob = new Blob(recordedChunks, { type: "video/webm" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+      link.href = url;
+      link.download = `robot-twin-demo-${stamp}.webm`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      recordStatusEl.textContent = "saved";
+      recordStatusEl.className = "ok";
+    }
+
+    function startDemo(durationS) {
+      if (simState?.task) { alert("套环场景请使用右侧操作面板；自动摆动演示仅用于原孪生页面。"); return; }
+      clearInterval(manualTimer);
+      if (!simState || !ws || ws.readyState !== WebSocket.OPEN) return;
+      stopDemo();
+      demoOrigins = armTips(["left", "right"]);
+      if (!demoOrigins.left || !demoOrigins.right) return;
+      wsSend({ type: "sim_set_rcm_from_current", timestamp: performance.now() / 1000 });
+      demoStartedAt = performance.now();
+      const amplitude = Number(params.get("amplitude") || "0.055");
+      const rateMs = 1000 / 12;
+      demoTimer = setInterval(() => {
+        const elapsedS = (performance.now() - demoStartedAt) / 1000;
+        const u = Math.min(1, elapsedS / durationS);
+        for (const arm of ["left", "right"]) {
+          wsSend({
+            type: "sim_control",
+            arm,
+            target_tip: targetFor(arm, demoOrigins[arm], u, amplitude),
+            timestamp: performance.now() / 1000
+          });
+        }
+        if (elapsedS >= durationS) stopDemo();
+      }, rateMs);
+    }
+
+    function stopDemo() {
+      if (demoTimer) clearInterval(demoTimer);
+      demoTimer = null;
+    }
+
+    function stopAll() {
+      clearInterval(manualTimer);
+      manualInitialized=false;
+      stopDemo();
+      if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    }
+
+    function wsSend(data) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify(data));
+    }
+
+    function armTips(arms) {
+      const byName = {};
+      for (const arm of simState.arms || []) byName[arm.name] = arm;
+      const result = {};
+      for (const name of arms) {
+        if (byName[name] && byName[name].tip) result[name] = [...byName[name].tip];
+      }
+      return result;
+    }
+
+    function targetFor(arm, origin, t, amplitude) {
+      // Start and finish at the current tip with zero command velocity.
+      const ramp = Math.min(1, Math.max(0, Math.min(t, 1-t) / .05));
+      amplitude *= ramp*ramp*(3-2*ramp);
+      const phase = arm === "left" ? 0.0 : Math.PI;
+      const slow = 2.0 * Math.PI * t;
+      const fast = 4.0 * Math.PI * t + phase;
+      const side = arm === "left" ? -1.0 : 1.0;
+      return [
+        origin[0] + amplitude * 0.55 * Math.sin(slow + phase),
+        origin[1] + side * amplitude * 0.85 * Math.sin(fast),
+        origin[2] + amplitude * 0.45 * Math.cos(slow)
+      ];
+    }
+
+    function initRenderers() {
+      const lineVs = compileShader(gl.VERTEX_SHADER, `
+        attribute vec3 a_position;
+        attribute vec3 a_color;
+        uniform mat4 u_projection;
+        uniform mat4 u_view;
+        varying vec3 v_color;
+        void main() {
+          gl_Position = u_projection * u_view * vec4(a_position, 1.0);
+          v_color = a_color;
+        }
+      `);
+      const lineFs = compileShader(gl.FRAGMENT_SHADER, `
+        precision mediump float;
+        varying vec3 v_color;
+        void main() {
+          gl_FragColor = vec4(v_color, 1.0);
+        }
+      `);
+      lineProgram = gl.createProgram();
+      gl.attachShader(lineProgram, lineVs);
+      gl.attachShader(lineProgram, lineFs);
+      gl.linkProgram(lineProgram);
+      if (!gl.getProgramParameter(lineProgram, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(lineProgram));
+      lineBuffer = gl.createBuffer();
+
+      const meshVs = compileShader(gl.VERTEX_SHADER, `
+        attribute vec3 a_position;
+        uniform mat4 u_projection;
+        uniform mat4 u_view;
+        void main() {
+          gl_Position = u_projection * u_view * vec4(a_position, 1.0);
+        }
+      `);
+      const meshFs = compileShader(gl.FRAGMENT_SHADER, `
+        precision mediump float;
+        uniform vec3 u_color;
+        void main() {
+          gl_FragColor = vec4(u_color, 0.92);
+        }
+      `);
+      meshProgram = gl.createProgram();
+      gl.attachShader(meshProgram, meshVs);
+      gl.attachShader(meshProgram, meshFs);
+      gl.linkProgram(meshProgram);
+      if (!gl.getProgramParameter(meshProgram, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(meshProgram));
+      meshBuffer = gl.createBuffer();
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    }
+
+    function compileShader(type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      return shader;
+    }
+
+    function render() {
+      resize();
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0.02, 0.025, 0.03, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const scope = scopeView && simState?.arms?.find(a=>a.endoscope)?.endoscope;
+      const projection = perspective(scope ? (scope.vertical_fov_deg || 70)*Math.PI/180 : Math.PI/4, canvas.width/canvas.height, scope ? 0.001 : 0.03, 20);
+      const view = cameraView();
+      drawMeshes(projection, view);
+      drawLines(projection, view);
+      requestAnimationFrame(render);
+    }
+
+    function drawLines(projection, view) {
+      if (scopeView) return; // Optical view excludes debugging overlays.
+      const data = new Float32Array(buildSceneLines());
+      gl.useProgram(lineProgram);
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      const stride = 6 * 4;
+      const posLoc = gl.getAttribLocation(lineProgram, "a_position");
+      const colorLoc = gl.getAttribLocation(lineProgram, "a_color");
+      gl.enableVertexAttribArray(posLoc);
+      gl.enableVertexAttribArray(colorLoc);
+      gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, stride, 0);
+      gl.vertexAttribPointer(colorLoc, 3, gl.FLOAT, false, stride, 3 * 4);
+      gl.uniformMatrix4fv(gl.getUniformLocation(lineProgram, "u_projection"), false, projection);
+      gl.uniformMatrix4fv(gl.getUniformLocation(lineProgram, "u_view"), false, view);
+      gl.drawArrays(gl.LINES, 0, data.length / 6);
+    }
+
+    function drawMeshes(projection, view) {
+      if (!simState) return;
+      gl.useProgram(meshProgram);
+      const posLoc = gl.getAttribLocation(meshProgram, "a_position");
+      gl.enableVertexAttribArray(posLoc);
+      gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
+      gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, 0, 0);
+      gl.uniformMatrix4fv(gl.getUniformLocation(meshProgram, "u_projection"), false, projection);
+      gl.uniformMatrix4fv(gl.getUniformLocation(meshProgram, "u_view"), false, view);
+      for (const arm of [...(simState.arms || []), ...(simState.environment || [])]) {
+        const baseColor = arm.color || [0.65, 0.65, 0.65];
+        for (const item of arm.meshes || []) {
+          const entry = meshCache.get(item.visual_mesh);
+          if (!entry || entry.status !== "ready" || !entry.vertices) continue;
+          const vertices = transformedMeshVertices(item, entry.vertices);
+          gl.uniform3fv(gl.getUniformLocation(meshProgram, "u_color"), item.color || shadeLinkColor(baseColor, item.link));
+          gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.DYNAMIC_DRAW);
+          gl.drawArrays(gl.TRIANGLES, 0, vertices.length / 3);
+        }
+      }
+    }
+
+    function buildSceneLines() {
+      const lines = [];
+      addGrid(lines, 1.5, 0.1);
+      const pedestal = simState?.scene_reference?.pedestal;
+      if (pedestal) addBox(lines, pedestal.center, pedestal.size, pedestal.color);
+      addCellAxes(lines, [0, 0, 0], 0.25);
+      if (!simState) return lines;
+      if (simState.frame) addBox(lines, simState.frame.center, simState.frame.size, simState.frame.color || [0.4, 0.4, 0.4]);
+      if (simState.abdomen) addEllipsoid(lines, simState.abdomen.center, simState.abdomen.radii, simState.abdomen.color || [0.8, 0.8, 0.5]);
+      for (const arm of simState.arms || []) {
+        addPolyline(lines, arm.joints.map(cellToRender), arm.color || [0.8, 0.8, 0.8]);
+        addSphereCross(lines, cellToRender(arm.tip), 0.025, [1.0, 1.0, 1.0]);
+        addLine(lines, cellToRender(arm.shaft_point), cellToRender(arm.tip), [0.1, 0.9, 0.3]);
+        const rcm = simState.rcm && simState.rcm[arm.name];
+        if (rcm && rcm.calibrated && rcm.position) {
+          addSphereCross(lines, cellToRender(rcm.position), 0.03, [1.0, 0.15, 1.0]);
+          addLine(lines, cellToRender(arm.tip), cellToRender(rcm.position), [1.0, 0.15, 1.0]);
+        }
+        if (arm.endoscope) addEndoscope(lines, arm.endoscope);
+      }
+      return lines;
+    }
+
+    function ensureMeshesLoaded() {
+      if (!simState) return;
+      for (const arm of [...(simState.arms || []), ...(simState.environment || [])]) {
+        for (const item of arm.meshes || []) {
+          const url = item.visual_mesh;
+          if (!url || meshCache.has(url)) continue;
+          const entry = { status: "loading", vertices: null, error: null };
+          meshCache.set(url, entry);
+          fetch(url, { cache: "no-store" })
+            .then(response => {
+              if (!response.ok) throw new Error(`HTTP ${response.status}`);
+              return response.arrayBuffer();
+            })
+            .then(buffer => {
+              entry.vertices = parseStlVertices(buffer);
+              entry.status = "ready";
+            })
+            .catch(err => {
+              entry.status = "error";
+              entry.error = String(err);
+            });
+        }
+      }
+    }
+
+    function parseStlVertices(buffer) {
+      const view = new DataView(buffer);
+      if (buffer.byteLength >= 84) {
+        const triangleCount = view.getUint32(80, true);
+        const expectedLength = 84 + triangleCount * 50;
+        if (expectedLength === buffer.byteLength) {
+          const vertices = new Float32Array(triangleCount * 9);
+          let sourceOffset = 84;
+          let targetOffset = 0;
+          for (let i = 0; i < triangleCount; i++) {
+            sourceOffset += 12;
+            for (let v = 0; v < 3; v++) {
+              vertices[targetOffset++] = view.getFloat32(sourceOffset, true);
+              vertices[targetOffset++] = view.getFloat32(sourceOffset + 4, true);
+              vertices[targetOffset++] = view.getFloat32(sourceOffset + 8, true);
+              sourceOffset += 12;
+            }
+            sourceOffset += 2;
+          }
+          return vertices;
+        }
+      }
+      return parseAsciiStlVertices(new TextDecoder().decode(buffer));
+    }
+
+    function parseAsciiStlVertices(text) {
+      const values = [];
+      for (const line of text.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("vertex ")) continue;
+        const parts = trimmed.split(/\s+/);
+        if (parts.length >= 4) values.push(Number(parts[1]), Number(parts[2]), Number(parts[3]));
+      }
+      return new Float32Array(values);
+    }
+
+    function transformedMeshVertices(item, source) {
+      if (item._desktopVertices) return item._desktopVertices;
+      const transformed = new Float32Array(source.length);
+      for (let i = 0; i < source.length; i += 3) {
+        const p = transformCellPointToViewer(item.transform, [source[i], source[i + 1], source[i + 2]]);
+        transformed[i] = p[0];
+        transformed[i + 1] = p[1];
+        transformed[i + 2] = p[2];
+      }
+      item._desktopVertices = transformed;
+      return transformed;
+    }
+
+    function transformCellPointToViewer(matrix, p) {
+      const x = matrix[0][0] * p[0] + matrix[0][1] * p[1] + matrix[0][2] * p[2] + matrix[0][3];
+      const y = matrix[1][0] * p[0] + matrix[1][1] * p[1] + matrix[1][2] * p[2] + matrix[1][3];
+      const z = matrix[2][0] * p[0] + matrix[2][1] * p[1] + matrix[2][2] * p[2] + matrix[2][3];
+      return cellToRender([x, y, z]);
+    }
+
+    function shadeLinkColor(baseColor, linkName) {
+      const match = /(\d+)$/.exec(linkName || "");
+      const index = match ? Number(match[1]) : 0;
+      const factor = 0.62 + (index % 3) * 0.12;
+      return new Float32Array([
+        Math.min(1, baseColor[0] * factor + 0.12),
+        Math.min(1, baseColor[1] * factor + 0.12),
+        Math.min(1, baseColor[2] * factor + 0.12)
+      ]);
+    }
+
+    function cellToRender(p) {
+      return [
+        p[1] - scenePlacement.viewerCellY,
+        p[2] - scenePlacement.viewerCellZ,
+        p[0] - scenePlacement.viewerCellX
+      ];
+    }
+
+    function addVertex(lines, p, c) { lines.push(p[0], p[1], p[2], c[0], c[1], c[2]); }
+    function addLine(lines, a, b, color) { addVertex(lines, a, color); addVertex(lines, b, color); }
+    function addPolyline(lines, points, color) {
+      for (let i = 0; i < points.length - 1; i++) addLine(lines, points[i], points[i + 1], color);
+    }
+    function addGrid(lines, half, step) {
+      const groundZ = simState?.scene_reference?.ground_z ?? -0.80;
+      const color = [0.18, 0.22, 0.25];
+      for (let x = -half; x <= half + 1e-6; x += step) addLine(lines, cellToRender([x, -half, groundZ]), cellToRender([x, half, groundZ]), color);
+      for (let z = -half; z <= half + 1e-6; z += step) addLine(lines, cellToRender([-half, z, groundZ]), cellToRender([half, z, groundZ]), color);
+    }
+    function addCellAxes(lines, originCell, length) {
+      const origin = cellToRender(originCell);
+      addLine(lines, origin, cellToRender([originCell[0] + length, originCell[1], originCell[2]]), [1, 0.1, 0.1]);
+      addLine(lines, origin, cellToRender([originCell[0], originCell[1] + length, originCell[2]]), [0.1, 1, 0.1]);
+      addLine(lines, origin, cellToRender([originCell[0], originCell[1], originCell[2] + length]), [0.1, 0.35, 1]);
+    }
+    function addEndoscope(lines, endoscope) {
+      const start = cellToRender(endoscope.body_start);
+      const end = cellToRender(endoscope.body_end);
+      const leftCamera = cellToRender(endoscope.left_camera);
+      const rightCamera = cellToRender(endoscope.right_camera);
+      addLine(lines, start, end, [0.95, 0.95, 0.9]);
+      addLine(lines, leftCamera, rightCamera, [0.1, 0.9, 1.0]);
+      addSphereCross(lines, leftCamera, 0.018, [0.1, 0.9, 1.0]);
+      addSphereCross(lines, rightCamera, 0.018, [0.1, 0.9, 1.0]);
+    }
+    function addBox(lines, centerCell, sizeCell, color) {
+      const sx = sizeCell[0] / 2;
+      const sy = sizeCell[1] / 2;
+      const sz = sizeCell[2] / 2;
+      const corners = [
+        [-sx, -sy, -sz], [sx, -sy, -sz], [sx, sy, -sz], [-sx, sy, -sz],
+        [-sx, -sy, sz], [sx, -sy, sz], [sx, sy, sz], [-sx, sy, sz]
+      ].map(p => cellToRender([centerCell[0] + p[0], centerCell[1] + p[1], centerCell[2] + p[2]]));
+      for (const [i, j] of [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]]) addLine(lines, corners[i], corners[j], color);
+    }
+    function addEllipsoid(lines, centerCell, radiiCell, color) {
+      const rings = 24;
+      for (let axis = 0; axis < 3; axis++) {
+        for (let i = 0; i < rings; i++) {
+          const a0 = 2 * Math.PI * i / rings;
+          const a1 = 2 * Math.PI * (i + 1) / rings;
+          addLine(lines, cellToRender(ellipsoidPoint(centerCell, radiiCell, axis, a0)), cellToRender(ellipsoidPoint(centerCell, radiiCell, axis, a1)), color);
+        }
+      }
+    }
+    function ellipsoidPoint(center, radii, axis, angle) {
+      const p = [...center];
+      if (axis === 0) {
+        p[1] += radii[1] * Math.cos(angle);
+        p[2] += radii[2] * Math.sin(angle);
+      } else if (axis === 1) {
+        p[0] += radii[0] * Math.cos(angle);
+        p[2] += radii[2] * Math.sin(angle);
+      } else {
+        p[0] += radii[0] * Math.cos(angle);
+        p[1] += radii[1] * Math.sin(angle);
+      }
+      return p;
+    }
+    function addSphereCross(lines, center, radius, color) {
+      addLine(lines, [center[0] - radius, center[1], center[2]], [center[0] + radius, center[1], center[2]], color);
+      addLine(lines, [center[0], center[1] - radius, center[2]], [center[0], center[1] + radius, center[2]], color);
+      addLine(lines, [center[0], center[1], center[2] - radius], [center[0], center[1], center[2] + radius], color);
+    }
+
+    function cameraView() {
+      const scope = scopeView && simState?.arms?.find(a=>a.endoscope)?.endoscope;
+      if (scope?.camera_center && scope.camera_forward && scope.camera_up) {
+        const eye = cellToRender(scope.camera_center);
+        const target = cellToRender(scope.camera_center.map((v,i)=>v+scope.camera_forward[i]));
+        const upPoint = cellToRender(scope.camera_center.map((v,i)=>v+scope.camera_up[i]));
+        return lookAt(eye, target, upPoint.map((v,i)=>v-eye[i]));
+      }
+      const cp = Math.cos(camera.pitch);
+      const eye = [
+        camera.target[0] + camera.distance * Math.sin(camera.yaw) * cp,
+        camera.target[1] + camera.distance * Math.sin(camera.pitch),
+        camera.target[2] + camera.distance * Math.cos(camera.yaw) * cp
+      ];
+      return lookAt(eye, camera.target, [0, 1, 0]);
+    }
+    function perspective(fovy, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovy / 2);
+      const nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, (2 * far * near) * nf, 0
+      ]);
+    }
+    function lookAt(eye, center, up) {
+      const z = normalize([eye[0] - center[0], eye[1] - center[1], eye[2] - center[2]]);
+      const x = normalize(cross(up, z));
+      const y = cross(z, x);
+      return new Float32Array([
+        x[0], y[0], z[0], 0,
+        x[1], y[1], z[1], 0,
+        x[2], y[2], z[2], 0,
+        -dot(x, eye), -dot(y, eye), -dot(z, eye), 1
+      ]);
+    }
+    function cross(a, b) {
+      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    }
+    function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function normalize(v) {
+      const n = Math.hypot(v[0], v[1], v[2]) || 1;
+      return [v[0] / n, v[1] / n, v[2] / n];
+    }
+    function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
+    function resize() {
+      const scale = window.devicePixelRatio || 1;
+      const width = Math.floor(canvas.clientWidth * scale);
+      const height = Math.floor(canvas.clientHeight * scale);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+    }
+  </script>
+</body>
+</html>

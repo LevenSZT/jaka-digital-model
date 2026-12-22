@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RCM 柔性片搬运 · 双臂实验台</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#163549;background:#edf3f5;font-variant-numeric:tabular-nums}
+header{display:flex;gap:22px;background:#102a3c;color:white;padding:14px 4%}a{color:#a1e2d6;text-decoration:none}header b{margin-left:auto;font-weight:500}
+main{max-width:1280px;width:94%;margin:22px auto}h1{font-size:26px;margin:0 0 4px}p{margin:0 0 14px;color:#496578}
+article{display:grid;grid-template-columns:minmax(0,1fr) 320px;background:white;border-radius:14px;overflow:hidden;border:1px solid #d8e4e9}
+section{position:relative;height:clamp(380px,56vh,610px);background:radial-gradient(ellipse,#2c4c61,#0d2435);color:white}
+canvas{width:100%;height:100%;cursor:grab;touch-action:none}#name,#tip,#cams{position:absolute;top:15px;left:18px}#tip{bottom:12px;top:auto;color:#b9d3de;font-size:12px}#cams{left:auto;right:14px}
+button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #cbdbe5;border-radius:7px;background:white;padding:7px 10px}button:hover{border-color:#008a79}
+#cams button{background:#1e3e54;color:#def1ff;border-color:#567083;font-size:12px}
+aside{padding:18px}select{width:100%;margin:5px 0 12px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0}
+#badge{padding:10px 12px;border-radius:8px;background:#e5f6ef;color:#006450;margin:4px 0 8px;font-weight:650}
+#badge.fail{background:#fff0e4;color:#983b19}hr{border:0;border-top:1px solid #d8e4e9}
+small{display:block;color:#536e7f;margin-top:6px}footer{grid-column:1/-1;padding:16px 20px}
+#play,.on{background:#007669;color:white}#slider{flex:1;accent-color:#007669;min-width:50px}
+#stages{display:flex;flex-wrap:wrap;gap:7px}#stages button{padding:5px 12px;font-size:13px}
+.note{margin-top:14px}strong{font-size:16px}#clock{width:111px;text-align:center}
+@media(max-width:800px){article{display:block}section{height:44vh}#cams{top:auto;bottom:15px}#tip,header b{display:none}aside{padding:12px 16px}.row{padding:4px 0}footer{padding:12px}}
+</style>
+<header>双臂实验台　 /　柔性片搬运<b>URDF 轨迹　×　MuJoCo 接触回放</b></header>
+<main><h1>从 RCM 起始姿态到柔性片释放</h1><p>左臂执行，右臂停驻。起点取自 C7 / R7 规划快照。切换配置比较落点，点击「整机」查看进场和返回轨迹。</p>
+<article><section><canvas id="view" aria-label="CAD 钳瓣和柔性片接触实验"></canvas>
+<strong id="name">正在读取仿真结果…</strong><div id="cams"><button id="full">整机</button> <button id="iso">斜视</button> <button id="side">侧视</button> <button id="top">俯视</button> <button id="near">近看</button></div>
+<div id="tip">拖动旋转　·　滚轮缩放　·　橙色十字为名义落点</div></section>
+<aside><label>试验条件<select id="mode" disabled>
+<option value="C7">C7　下放 180 ms，开钳回升</option><option value="R7">R7　下放 180 ms，开钳回升</option><option value="c20">C7　基线 220 ms，原位开钳</option><option value="r20">R7　基线 220 ms，原位开钳</option></select></label>
+<div id="badge">等待数据</div>
+<div class="row">当前有效接触<strong id="touch"></strong></div>
+<div class="row">当前节点平均高度<strong id="z"></strong></div>
+<div class="row">两瓣法向力之和<strong id="force"></strong></div><hr>
+<b>整轮统计</b>
+<div class="row">提起高度<strong id="lift"></strong></div>
+<div class="row">横移距离<strong id="travel"></strong></div>
+<div class="row">下放段双瓣接触率<strong id="hold"></strong></div>
+<div class="row">落点偏差<strong id="error"></strong></div>
+<small><span id="audit"></span></small></aside>
+<footer><div class="row"><button id="play" disabled>播放</button><input type="range" id="slider" min="0" max="912" value="419" aria-label="仿真帧" disabled><span id="clock"></span><button id="reset" disabled>复位</button></div><div id="stages"></div></footer></article>
+<p class="note">每帧 5 ms，接触力为模型估值。橙色十字为目标中心。红色方块标出左右 RCM。环境障碍参与几何复核，回放中省略。材料未经实测标定。</p></main>
+<script type="module">/*SCRIPT*/</script></html>
+
+

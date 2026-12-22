@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.pdf binary
+
+# dual_lab.zip verifies the original mixed line endings byte for byte.
+scripts/check_left_ring_physics.py -text
+scripts/ring_cad_parts.py -text
