@@ -65,7 +65,7 @@ def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,
 
 
 def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower',
-          release_plan=None,observe=None,history_ms=20,flex_n=7):
+          release_plan=None,observe=None,history_ms=20,flex_n=7,lower_plan=None):
     z,down,rise,opening=CASES[case]
     if trajectory is None:
         trajectory=plan(arm,z=z,angle=angle,down=down,rise=rise,opening=opening)
@@ -73,6 +73,9 @@ def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower',
     cut=names.index(branch)
     if release_plan is not None and branch != 'release':
         raise ValueError('Feedback must start at the release checkpoint')
+    if lower_plan is not None and branch != 'lower':
+        raise ValueError('Lowering feedback must start at the lower checkpoint')
+    update_plan = lower_plan if lower_plan is not None else release_plan
     if not 0<history_ms<=cut*5 or flex_n<3:
         raise ValueError('Invalid history or mesh size')
     key=(arm,dt,mu,angle,edge,flex_n,tuple(names[:cut]),poses[:cut+1].tobytes(),c[:cut+1].tobytes())
@@ -100,9 +103,9 @@ def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower',
         phase=names[j-1]
         if j==cut+1 and not start_tick:
             cache[key]=(m,copy.copy(d),rows.copy(),phases.copy(),frames.copy(),strain,rest)
-        if j==cut+1 and release_plan is not None:
+        if j==cut+1 and update_plan is not None:
             # Supply only measured history. Reject any change to the executed prefix.
-            new_q,new_poses,new_names,new_c,new_h=release_plan(np.asarray(rows[-round(history_ms*.001/dt):]))
+            new_q,new_poses,new_names,new_c,new_h=update_plan(np.asarray(rows[-round(history_ms*.001/dt):]))
             if (new_names!=names or not np.array_equal(H,new_h) or
                     any(not np.array_equal(old[:j],new[:j])
                         for old,new in ((Q,new_q),(poses,new_poses),(c,new_c)))):
