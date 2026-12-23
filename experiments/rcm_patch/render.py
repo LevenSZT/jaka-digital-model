@@ -20,10 +20,10 @@ def right_tool():
     return base64.b64encode(trimesh.util.concatenate(parts).export(file_type='stl')).decode()
 
 
-def bundle(folder):
+def bundle(folder, *, diagnostic=False):
     read=lambda key: json.loads((folder/(key+'.json')).read_text())
     result,frames,audit=map(read,['result','frames','audit'])
-    if not (result['passed'] and audit['passed']):
+    if not (audit['passed'] and (diagnostic or result['passed'])):
         raise ValueError('Expected an audited success')
     traj=np.load(folder/'path.npz')
     Q,H=traj['Q'],traj['H']

@@ -75,7 +75,7 @@ def test_hybrid_switch_respects_contact_and_residual():
 
 
 def test_batch_uses_stage18_plot_and_expected_matrix():
-    from batch import matrix, plot, REPLAY
+    from experiments.patch_feedback.batch import matrix, plot, REPLAY
     assert plot.__module__=='feedback_plot'
     names=[p.folder(arm,us,mu,shift,mode) for arm,us,mu,shift,modes in matrix()
            for mode in modes]
