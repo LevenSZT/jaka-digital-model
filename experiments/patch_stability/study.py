@@ -64,12 +64,15 @@ def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,
     return Q,inv(H)@W,phases,controls,H
 
 
-def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower'):
+def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower',
+          release_plan=None,observe=None):
     z,down,rise,opening=CASES[case]
     if trajectory is None:
         trajectory=plan(arm,z=z,angle=angle,down=down,rise=rise,opening=opening)
     Q,poses,names,c,H=trajectory
     cut=names.index(branch)
+    if release_plan is not None and branch != 'release':
+        raise ValueError('Feedback must start at the release checkpoint')
     key=(arm,dt,mu,angle,edge,tuple(names[:cut]),poses[:cut+1].tobytes(),c[:cut+1].tobytes())
     if key in cache:
         m,checkpoint,hist,summary,records,strain,rest=cache[key]
@@ -95,6 +98,14 @@ def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower'):
         phase=names[j-1]
         if j==cut+1 and not start_tick:
             cache[key]=(m,copy.copy(d),rows.copy(),phases.copy(),frames.copy(),strain,rest)
+        if j==cut+1 and release_plan is not None:
+            # Supply only measured history. Reject any change to the executed prefix.
+            new_q,new_poses,new_names,new_c,new_h=release_plan(np.asarray(rows[-round(.02/dt):]))
+            if (new_names!=names or not np.array_equal(H,new_h) or
+                    any(not np.array_equal(old[:j],new[:j])
+                        for old,new in ((Q,new_q),(poses,new_poses),(c,new_c)))):
+                raise ValueError('Feedback changed executed motion or phase timing')
+            Q,poses,c=new_q,new_poses,new_c
         if j==1 or phase!=names[j-2]:start=len(rows)
         target=poses[j]
         for _ in motion_steps(m,d,last,target,ctrl,c[j],.005):
@@ -145,6 +156,8 @@ def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower'):
                            center_mm=a[-1,3:6].tolist(),surface_end=bool(a[-1,8]),
                            peak_overlap_mm=a[:,6].max(),support_fraction=a[:,8].mean())
     a=np.asarray(rows)
+    if observe is not None:
+        observe(a)
     lift=phases["lift"]["center_mm"][2]-phases["hold"]["center_mm"][2]
     travel=phases["lift"]["center_mm"][1]-phases["transfer"]["center_mm"][1]
     # A release preview stops early in the return phase and is never a full trial.
