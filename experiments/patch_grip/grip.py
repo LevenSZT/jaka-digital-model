@@ -13,14 +13,17 @@ from stability import events
 FIXED=(-1.,-6.95)
 
 
-def trajectory(arm,shift,angle,lower,cmd,z=-2,transfer=(0,0),*,lower_x=0.,lower_y=0.):
+def trajectory(arm,shift,angle,lower,cmd,z=-2,transfer=(0,0),*,lower_x=0.,lower_y=0.,lower_wait_ms=0):
+    if lower_wait_ms < 0 or lower_wait_ms % 5 or lower_wait_ms >= lower:
+        raise ValueError('Correction must start on a planning tick during lowering')
     def adjust(pos,names):
         u=np.clip((np.arange(len(names))-names.index('release')+1)/8.,0.,1.)
         w=u*u*(3-2*u)
         pos[:,0]+=shift+w*(cmd[0]-shift)
         pos[:,1]+=w*cmd[1]
         if lower_x or lower_y:
-            t=np.clip((np.arange(len(names))-names.index('lower')+1)/(lower//5),0.,1.)
+            wait=lower_wait_ms//5
+            t=np.clip((np.arange(len(names))-names.index('lower')+1-wait)/(lower//5-wait),0.,1.)
             pos[:,0]+=lower_x*t**3*(10-15*t+6*t*t)
             if lower_y:
                 pos[:,1]+=lower_y*t**3*(10-15*t+6*t*t)
@@ -28,7 +31,7 @@ def trajectory(arm,shift,angle,lower,cmd,z=-2,transfer=(0,0),*,lower_x=0.,lower_
     return p.study.plan(arm,dx=transfer[0],dy=-32+transfer[1],z=z,down=lower//5,rise=2,angle=angle,opening=17,adjust=adjust)
 
 
-def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,depth=0.,z=-2,command=FIXED,transfer=(0,0),*,lower_controller=None):
+def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,depth=0.,z=-2,command=FIXED,transfer=(0,0),*,lower_controller=None,lower_wait_ms=0,observation_age_ms=0):
     if controller is not None and lower_controller is not None:
         raise ValueError('Select exactly one feedback checkpoint')
     if lower%5 or lower<=0:
@@ -47,14 +50,16 @@ def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,dep
         residual,details=lower_controller(history)
         x,y=(residual,0.) if np.isscalar(residual) else residual
         meta.update(lower_x_mm=x,lower_y_mm=y,lower_sensor=details)
-        return trajectory(arm,shift+depth,angle,lower,command,z,transfer,lower_x=x,lower_y=y)
+        return trajectory(arm,shift+depth,angle,lower,command,z,transfer,lower_x=x,lower_y=y,
+                          lower_wait_ms=lower_wait_ms)
     cwd=Path.cwd()
     try:
         os.chdir(out)
         r,f,q,h=p.study.trial(arm,'old',us/1e6,mu,angle,cache,trajectory=path,
             edge=12+shift,branch='release' if controller else 'lower',
             release_plan=decide if controller else None,observe=rows.append,
-            flex_n=n,history_ms=40,lower_plan=at_lower if lower_controller else None)
+            flex_n=n,history_ms=40,lower_plan=at_lower if lower_controller else None,
+            lower_wait_ms=lower_wait_ms,observation_age_ms=observation_age_ms)
     finally:
         os.chdir(cwd)
     if controller and meta['sensor']['mode']=='lost':
