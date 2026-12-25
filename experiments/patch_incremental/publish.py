@@ -151,6 +151,16 @@ def replay(out,prev):
         item=read(out/'physical'/key/'index.json')
         selection.append((archived(prev,matrix()[item['source']]),label+' / 原完整规划'))
         selection.append((out/'physical'/key/item['folder'],label+' / 局部近似'))
+    paired_view(out,selection)
+
+
+def paired_view(out,selection,*,title='C7 · 规划方法与落点对照',
+                guide='前四对使用相同修正时刻。最后一对比较 10 ms 与预留一个计算周期后的 15 ms。',
+                legend=('完整','局部'),toggle='同帧切换规划方法'):
+    """Render paired C7 recordings with a common target. Labels are plain text."""
+    from html import escape
+    if not selection or len(selection)%2:
+        raise ValueError('Expected pairs of recordings')
     display=[]
     for path,_ in selection:
         r=read(path/'result.json')
@@ -159,9 +169,9 @@ def replay(out,prev):
     viewer(out,selection)
     file=out/'replay.html'
     text=file.read_text(encoding='utf8')
-    text=text.replace('下放失持与延迟补偿','C7 · 规划方法与落点对照')
+    text=text.replace('下放失持与延迟补偿',escape(title))
     text=text.replace('点击「下放」检查开钳前的双瓣接触。切换到第 5、6 项比较相同延迟与噪声下的落点。',
-            '前四对使用相同修正时刻。最后一对比较 10 ms 与预留一个计算周期后的 15 ms。')
+            escape(guide))
     text=text.replace('<b id="condition">','<button id="toggle">同帧切换规划方法</button><b id="condition">')
     text=text.replace('全程双瓣接触','下放保持双瓣').replace('开钳 XY 参数','下放修正量')
     text=text.replace('r.command_mm.map','[r.lower_x_mm,r.lower_y_mm].map')
@@ -189,6 +199,8 @@ def replay(out,prev):
    $(id).setAttribute('cy',-(y+32)*10);
  }
  const atEnd=mode""")
+    text=text.replace('○ 完整','○ '+escape(legend[0])).replace('● 局部','● '+escape(legend[1]))
+    text=text.replace('同帧切换规划方法',escape(toggle))
     if "$('toggle').onclick" not in text or 'id="newPoint"' not in text:
         raise ValueError('Viewer contract changed')
     file.write_text(text,encoding='utf8')
