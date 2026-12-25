@@ -31,7 +31,9 @@ def trajectory(arm,shift,angle,lower,cmd,z=-2,transfer=(0,0),*,lower_x=0.,lower_
     return p.study.plan(arm,dx=transfer[0],dy=-32+transfer[1],z=z,down=lower//5,rise=2,angle=angle,opening=17,adjust=adjust)
 
 
-def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,depth=0.,z=-2,command=FIXED,transfer=(0,0),*,lower_controller=None,lower_wait_ms=0,observation_age_ms=0):
+def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,depth=0.,z=-2,command=FIXED,transfer=(0,0),*,lower_controller=None,lower_wait_ms=0,observation_age_ms=0,lower_solver=None):
+    if lower_solver is not None and lower_controller is None:
+        raise ValueError('A local solver requires a lowering observation')
     if controller is not None and lower_controller is not None:
         raise ValueError('Select exactly one feedback checkpoint')
     if lower%5 or lower<=0:
@@ -50,6 +52,8 @@ def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,dep
         residual,details=lower_controller(history)
         x,y=(residual,0.) if np.isscalar(residual) else residual
         meta.update(lower_x_mm=x,lower_y_mm=y,lower_sensor=details)
+        if lower_solver is not None:
+            return lower_solver((x,y),lower_wait_ms)
         return trajectory(arm,shift+depth,angle,lower,command,z,transfer,lower_x=x,lower_y=y,
                           lower_wait_ms=lower_wait_ms)
     cwd=Path.cwd()
