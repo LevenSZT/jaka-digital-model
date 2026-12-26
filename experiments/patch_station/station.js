@@ -65,6 +65,7 @@ function display(rec,frame){
  set('criteria',failed.length?'未通过 · '+failed.join('、'):'物理、几何及落点检查通过');
  $('dot').style.visibility='visible';$('dot').setAttribute('cx',xy[0]*7);$('dot').setAttribute('cy',-xy[1]*7);
  set('age',millis(t.poll==null?null:t.poll-t.stamp));set('apply',t.apply!=null&&!idx.correction.some(Boolean)?'零修正':millis(t.apply));set('why',(reasons[t.fallback]||(!idx.correction.some(Boolean)?'观测未触发修正':'无'))+(ev.wall.injected_us?'（注入 6 ms）':''));
+ if(t.standby_us!=null)set('apply','备用轨迹 · '+millis(t.standby_us));
  set('cmd',idx.correction.map(x=>x.toFixed(2)).join(' / ')+' mm');
  set('solve',ev.wall.elapsed_ms==null?'未触发':ev.wall.elapsed_ms.toFixed(2)+' / 5 ms');
  set('audit','最小臂间隙 '+mm(a.arm_gap_mm)+'　·　最大 RCM 误差 '+a.max_rcm_mm.toFixed(5)+' mm　·　已审计 '+a.samples+' 个姿态');
@@ -112,7 +113,8 @@ function exportResult(csv){
  const r=mode.result,e=mode.events.event,a=mode.audit,c=mode.index.case;
  const row={run:mode.job,key:c.id,policy:c.policy,stable100:mode.index.stable,revoked:mode.index.revoked,elapsed_ms:mode.events.wall.elapsed_ms,injected_us:mode.events.wall.injected_us,policy_tick_us:e.poll,seed:c.seed,lag_ms:c.lag,steps:r.steps,dt_s:r.dt,
    final_ms:mode.frames.at(-1).t,x_mm:r.end_mm[0],y_mm:r.end_mm[1],error_mm:r.final_offset_mm,
-   age_us:e.age,apply_us:e.apply,compute_us:e.compute_us,plan_ms:mode.events.wall.plan_ms,
+   age_us:e.age,apply_us:e.apply,standby_us:e.standby_us,compute_us:e.compute_us,plan_ms:mode.events.wall.plan_ms,
+   command_x_mm:mode.index.correction[0],command_y_mm:mode.index.correction[1],
    fallback:e.fallback,gap_mm:a.arm_gap_mm,rcm_mm:a.max_rcm_mm,passed:mode.index.qualified};
  const text=csv?Object.keys(row).join(',')+'\r\n'+Object.values(row).join(',')+'\r\n':JSON.stringify({row,...mode});
  const aTag=document.createElement('a');aTag.download=c.id+'_'+mode.job+(csv?'.csv':'.json');
@@ -152,6 +154,12 @@ async function start(){
  enabled(true);$('reset').disabled=true;
  try{
    presets=await request('/cases');data=await request('/assets');init();
+   if(presets[0].standby){
+     set('edition','JAKA　/　离线实验台　 29');
+     set('backup','缺包或超时时在 20 ms 启用预排的备用轨迹，及时零修正会取消备用轨迹');
+     document.querySelector('h1').textContent='柔性片放置 · 异常回退';
+     $('scenario').value='loss';
+   }
    for(const [phase,label] of Object.entries(names)){
      const b=document.createElement('button');b.textContent=label;b.dataset.phase=phase;
      b.onclick=()=>{pause();show(mode.frames.map(f=>f.phase).lastIndexOf(phase))};$('stages').append(b)

@@ -61,7 +61,23 @@ class Monitor:
                           revoked=self.rest.revocations,since=self.rest.since))
 
 
-def run(dest,root,c,cache,progress=None):
+def check_standby(m, standby):
+    command, plan = standby
+    if (np.shape(command) != (2,) or not np.isfinite(command).all()
+            or not any(command) or plan[2] != m.base[2]):
+        raise ValueError('Invalid standby motion')
+    prefix_ticks = m.cut + END//STEP + 1
+    for i in (0, 1):
+        if plan[i].shape != m.base[i].shape or not np.isfinite(plan[i]).all():
+            raise ValueError('Malformed trajectory')
+        np.testing.assert_array_equal(plan[i][:prefix_ticks], m.base[i][:prefix_ticks])
+    for i in (3, 4):
+        np.testing.assert_array_equal(plan[i], m.base[i])
+    np.testing.assert_array_equal(plan[0][:,11:], m.base[0][:,11:])
+    return command, plan
+
+
+def run(dest,root,c,cache,progress=None,*,standby=None):
     ref=validate(root,c)
     base=arrays(ref)
     cut=read(ref/'result.json')['phase_start']['lower']
@@ -73,6 +89,13 @@ def run(dest,root,c,cache,progress=None):
     used=m.base
     command=(0.,0.)
     options={}
+    # Optional offline experiment. The backup trajectory is queued before
+    # integration; its first departure from the base is AFTER the deadline.
+    # A timely zero correction must also cancel this backup.
+    if standby is not None:
+        command,used=check_standby(m,standby)
+        options.update(lower_controller=lambda history:(command,{}),
+                       lower_solver=lambda xy,ms:used,lower_wait_ms=END//1000)
     def tick(i,phase,block):
         monitor.update(i,phase,block)
         if progress:
@@ -122,7 +145,11 @@ def run(dest,root,c,cache,progress=None):
     if not geo['passed']:
         raise ValueError('Rejected geometry')
     a,q,ctrl,h=trial=arrays(path)
-    prefix=cut+event['apply']//100 if event['apply'] is not None else len(a)
+    activation=event['apply']
+    if standby is not None and activation is None:
+        activation=END
+        event.update(standby_us=activation)
+    prefix=cut+activation//100 if activation is not None else len(a)
     verify_prefix(base,trial,prefix,50)
     for actual,expected in zip((q,ctrl,h),(used[0],used[3],used[4])):
         np.testing.assert_array_equal(actual,expected)

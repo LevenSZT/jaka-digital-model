@@ -15,7 +15,7 @@ CASES=('center_P','center_L','center_D','early_P','late_P','loss_P','reorder_P',
        'overrun_P','novel1_P','novel1_L','novel2_P','novel2_L')
 
 
-def audit(root,key,models,jid='archive'):
+def audit(root,key,models,jid='archive',*,standby=None):
     c=PRESETS[key]
     idx,path,log=locate(root,key,jid)
     rec,_=inspect(path)
@@ -50,15 +50,28 @@ def audit(root,key,models,jid='archive'):
             command=cmd
             if tick>20000 or expected['complete']>tick:
                 raise ValueError('Deadline violation')
+    activation=expected['apply']
+    use_backup=standby is not None and activation is None
+    if use_backup:
+        if not expected['fallback']:
+            raise ValueError('Backup without rejected feedback')
+        activation=20000
+        expected.update(standby_us=activation)
+        command,backup=standby(c['shift'])
     if (e!=expected or list(command)!=idx['correction'] or rec['qualified']!=idx['qualified']
+            or idx['error_mm']!=rec['error_mm'] or idx['failure']!=rec['failure']
+            or idx['prefix']!=(start+activation//100 if activation is not None else len(a))
+            or [info.get('lower_x_mm',0),info.get('lower_y_mm',0)]!=list(command)
             or not rec['geometry'] or not np.isfinite(a).all()):
         raise ValueError('Event audit failed '+key)
-    prefix=start+e['apply']//100 if any(command) else len(a)
+    prefix=start+activation//100 if any(command) else len(a)
     verify_prefix(base,data,prefix,50)
     for x,y in zip((ctrl,h,q[:,11:]),(base[2],base[3],base[1][:,11:])):
         np.testing.assert_array_equal(x,y)
-    wait=e['apply']//1000 if any(command) else 0
-    if any(command):
+    wait=activation//1000 if any(command) else 0
+    if use_backup:
+        np.testing.assert_array_equal(q,backup[0])
+    elif any(command):
         cls=RefinedPlan if c['policy']=='D' else ProjectedPlan
         name=cls,c['shift']
         if name not in models:
@@ -78,7 +91,7 @@ def audit(root,key,models,jid='archive'):
         raise ValueError('Motion failed')
     geo=read(path/'audit.json')
     return dict(case=key,job=jid,arrival_us=e['arrival'],poll_us=e['poll'],elapsed_ms=wall.get('elapsed_ms'),
-                injected_us=wall.get('injected_us'),scheduled_us=e['apply'],
+                injected_us=wall.get('injected_us'),scheduled_us=activation,
                 action=e['fallback'] or ('corrected' if any(command) else 'zero'),
                 x_cmd_mm=command[0],y_cmd_mm=command[1],verified_prefix=prefix,
                 slip_mm_s=info.get('lower_sensor',{}).get('slip_mm_s'),

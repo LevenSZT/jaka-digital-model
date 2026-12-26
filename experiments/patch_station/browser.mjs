@@ -7,8 +7,9 @@ import path from 'node:path';
 
 import {setTimeout as delay} from 'node:timers/promises';
 
-if (!['livecheck','faultcheck'].includes(process.argv[2]) || !process.argv[3]) {
-  throw Error('Usage: node browser.mjs livecheck|faultcheck <stage28-output-directory>');
+const backup = process.argv[2]==='backupcheck';
+if (!['livecheck','faultcheck','backupcheck'].includes(process.argv[2]) || !process.argv[3]) {
+  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck <station-output-directory>');
 }
 const out=path.resolve(process.argv[3]);
 const url=new URL((await readFile(path.join(out,'lab_url.txt'),'utf8')).trim());
@@ -83,7 +84,7 @@ try {
   },key);
   await until(async()=>{const msg=await ui();if(msg?.includes("失败")||msg?.includes("无法"))throw Error(msg);return await evaluate("document.getElementById('run')?.disabled===false")},'init');
   console.log('init',await ui());await shot('initial');
-  await waitCase('center_P');
+  await waitCase(backup?'loss_P':'center_P');
   await click('full');await delay(800);await shot('whole');
   await click('near');await delay(800);await shot('near');
   await click('next');
@@ -116,13 +117,28 @@ try {
     assert.equal(rec.row.stable100,trial.stable);
     assert.equal(rec.row.policy,trial.case.policy);
     assert.equal(rec.row.apply_us,audit.event.apply);
+    if(backup){
+      assert.equal(rec.row.standby_us,20000);
+      assert.equal(rec.row.apply_us,null);
+      assert.deepEqual([rec.row.command_x_mm,rec.row.command_y_mm],[-3,-2]);
+      assert.equal(await evaluate("document.getElementById('apply').textContent"),'备用轨迹 · 20 ms');
+      assert.equal(vals[keys.indexOf('standby_us')],'20000');
+    }
     assert.equal(rec.row.error_mm,base.final_offset_mm);
     for(const k of ['run','key','x_mm','y_mm','error_mm','final_ms','passed','apply_us','fallback'])
       assert.equal(vals[keys.indexOf(k)],String(rec.row[k]??''));
     await writeFile(path.join(capture,name+'.export.json'),JSON.stringify(rec.row,null,2));
     console.log('verified',name,rec.row.error_mm,rec.row.fallback,rec.row.passed)
   }
-  if(process.argv[2]==='livecheck'){
+  if(backup){
+    await verify('loss_P',true);
+    await shot('standby');
+    for(const key of ['late_P','overrun_P','reorder_P','center_D']){
+      const [group,policy]=key.split('_');
+      await sel('scenario',group);await sel('policy',policy);await click('load');
+      await waitCase(key);await verify(key,true);
+    }
+  }else if(process.argv[2]==='livecheck'){
     await verify('center_P',true);
     await click('run');
     await until(()=>evaluate("!document.getElementById('halt').disabled"),'begin');
