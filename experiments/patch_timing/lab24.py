@@ -56,8 +56,8 @@ def worker(root,job,c):
     dump(job/'done.json',dict(id=job.name,key=c['id'],tick=tick,path=trial.name))
 
 
-def launch(root,key,paused=False):
-    if key not in PRESETS:
+def launch(root,key,paused=False,*,presets=PRESETS,worker_path=HERE/'lab24.py'):
+    if key not in presets:
         raise ValueError('Unknown case')
     with LOCK:
         if any(p.poll() is None for p in active.values()):
@@ -69,7 +69,7 @@ def launch(root,key,paused=False):
             (job/'pause').touch()
         dump(job/'request.json',dict(id=jid,key=key))
         with (job/'worker.log').open('wb') as f:
-            proc=subprocess.Popen([sys.executable,'-B',str(HERE/'lab24.py'),str(root),'--job',jid,key],
+            proc=subprocess.Popen([sys.executable,'-B',str(worker_path),str(root),'--job',jid,key],
                      cwd=ROOT,stdout=f,stderr=subprocess.STDOUT,
                      creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         active[jid]=proc
@@ -163,6 +163,15 @@ def status(root,jid,cmd):
 
 
 class Handler(BaseHTTPRequestHandler):
+    presets=PRESETS
+    script=HERE/'lab24.py'
+    html=HERE/'timing.html'
+    js=HERE/'timing.js'
+    load_record=staticmethod(recording)
+
+    def cases(self,root):
+        return list(self.presets.values())
+
     def log_message(self,*args):
         pass
 
@@ -190,16 +199,16 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         try:
             if path=='/':
-                return self.send((HERE/'timing.html').read_bytes(),'text/html')
+                return self.send(self.html.read_bytes(),'text/html')
             if path=='/app.js':
-                return self.send((renderer()+(HERE/'timing.js').read_text(encoding='utf8')).encode(),'application/javascript')
+                return self.send((renderer()+self.js.read_text(encoding='utf8')).encode(),'application/javascript')
             if path=='/assets':
                 return self.send(assets(),zipped=True)
             if path=='/cases':
-                return self.send(list(PRESETS.values()))
+                return self.send(self.cases(root))
             if path.startswith('/data/'):
                 _,_,key,jid=path.split('/')
-                return self.send(recording(root,key,jid),zipped=True)
+                return self.send(self.load_record(root,key,jid),zipped=True)
             if path.startswith('/status/'):
                 return self.send(status(root,path.split('/')[-1],'poll'))
         except (KeyError,ValueError,FileNotFoundError):
@@ -215,7 +224,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError('payload')
             data=json.loads(self.rfile.read(size))
             if self.path=='/run':
-                return self.send(dict(id=launch(self.server.root,data['key'],data.get('paused',False))))
+                return self.send(dict(id=launch(self.server.root,data['key'],data.get('paused',False),
+                                                presets=self.presets,worker_path=self.script)))
             if self.path in ('/pause','/resume','/step','/reset'):
                 return self.send(status(self.server.root,data['id'],self.path[1:]))
         except (KeyError,ValueError,TypeError) as e:
@@ -223,10 +233,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
 
-def serve(root,port):
-    config(root)
+def serve(root,port,handler=Handler,check_config=config):
+    check_config(root)
     renderer()
-    with ThreadingHTTPServer(('127.0.0.1',port),Handler) as server:
+    with ThreadingHTTPServer(('127.0.0.1',port),handler) as server:
         server.root=root
         url=f'http://127.0.0.1:{server.server_port}/'
         (root/'lab_url.txt').write_text(url)

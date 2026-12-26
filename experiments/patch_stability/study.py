@@ -66,7 +66,7 @@ def plan(arm,dx=0,dy=-32,z=3,angle=.418,style=0,count=60,depth=0,down=44,rise=0,
 
 def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower',
           release_plan=None,observe=None,history_ms=20,flex_n=7,lower_plan=None,
-          lower_wait_ms=0, observation_age_ms=0):
+          lower_wait_ms=0, observation_age_ms=0, on_tick=None):
     z,down,rise,opening=CASES[case]
     if trajectory is None:
         trajectory=plan(arm,z=z,angle=angle,down=down,rise=rise,opening=opening)
@@ -162,6 +162,9 @@ def trial(arm,case,dt,mu,angle,cache,*,trajectory=None,edge=12.,branch='lower',
                 transforms=np.column_stack((d.xmat[jaws],d.xpos[jaws]*1000))
                 frames.append(dict(t=round(t*dt*1000,5),phase=phase,jaw=d.qpos[addresses].tolist(),xyz=xyz.round(5).tolist(),
                                    transforms=transforms.round(8).tolist(),row=row))
+        if on_tick is not None:
+            # Only expose the completed 5 ms block, never the mutable solver state.
+            on_tick(j,phase,np.asarray(rows[-round(.005/dt):]))
         last=target
         ctrl=c[j]
         if j<len(names) and phase==names[j]:continue

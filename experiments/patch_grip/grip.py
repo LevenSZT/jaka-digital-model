@@ -31,7 +31,7 @@ def trajectory(arm,shift,angle,lower,cmd,z=-2,transfer=(0,0),*,lower_x=0.,lower_
     return p.study.plan(arm,dx=transfer[0],dy=-32+transfer[1],z=z,down=lower//5,rise=2,angle=angle,opening=17,adjust=adjust)
 
 
-def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,depth=0.,z=-2,command=FIXED,transfer=(0,0),*,lower_controller=None,lower_wait_ms=0,observation_age_ms=0,lower_solver=None):
+def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,depth=0.,z=-2,command=FIXED,transfer=(0,0),*,lower_controller=None,lower_wait_ms=0,observation_age_ms=0,lower_solver=None,on_tick=None):
     if lower_solver is not None and lower_controller is None:
         raise ValueError('A local solver requires a lowering observation')
     if controller is not None and lower_controller is not None:
@@ -63,7 +63,7 @@ def execute(root,arm,us,mu,shift,n,angle,lower,profile,cache,controller=None,dep
             edge=12+shift,branch='release' if controller else 'lower',
             release_plan=decide if controller else None,observe=rows.append,
             flex_n=n,history_ms=40,lower_plan=at_lower if lower_controller else None,
-            lower_wait_ms=lower_wait_ms,observation_age_ms=observation_age_ms)
+            lower_wait_ms=lower_wait_ms,observation_age_ms=observation_age_ms,on_tick=on_tick)
     finally:
         os.chdir(cwd)
     if controller and meta['sensor']['mode']=='lost':
