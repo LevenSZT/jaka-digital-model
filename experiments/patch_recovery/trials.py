@@ -24,11 +24,15 @@ def validate_design(root):
 
 def run(root, name):
     validate_design(root)
-    mu, shift = SPECS[name]
-    case = dict(PRESETS['loss_P'], mu=mu, shift=shift, seed=SEEDS[0])
+    run_matched(root, name, SPECS[name], SEEDS[0], {})
+
+
+def run_matched(root, name, condition, seed, cache):
+    """Allow a separate frozen experiment to reuse the same transfer checkpoint."""
+    mu, shift = condition
+    case = dict(PRESETS['loss_P'], mu=mu, shift=shift, seed=seed)
     parent = root/'trials'/name
     parent.mkdir(parents=True, exist_ok=False)
-    cache = {}
     index = {}
     bank = {k: original(shift, 20 if any(xy) else 0, xy) for k,xy in MOVES.items()}
     stream = packets(case)

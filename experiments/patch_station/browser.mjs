@@ -9,8 +9,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const recovery = process.argv[2]==='recoverycheck';
 const backup = process.argv[2]==='backupcheck' || recovery;
-if (!['livecheck','faultcheck','backupcheck','recoverycheck'].includes(process.argv[2]) || !process.argv[3]) {
-  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck <station-output-directory>');
+if (!['livecheck','faultcheck','backupcheck','recoverycheck','trainingcheck'].includes(process.argv[2]) || !process.argv[3]) {
+  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck|trainingcheck <station-output-directory>');
 }
 const out=path.resolve(process.argv[3]);
 const url=new URL((await readFile(path.join(out,'lab_url.txt'),'utf8')).trim());
@@ -83,6 +83,10 @@ try {
     if(status?.includes('中止')) throw Error(status);
     return status?.includes('已完成 · '+key)
   },key);
+  if(process.argv[2]==='trainingcheck'){
+    const {check} = await import('../patch_training/training_check.mjs');
+    await check({evaluate,until,shot,click,sel,ui,waitCase,temp,capture});
+  }else{
   await until(async()=>{const msg=await ui();if(msg?.includes("失败")||msg?.includes("无法"))throw Error(msg);return await evaluate("document.getElementById('run')?.disabled===false")},'init');
   console.log('init',await ui());await shot('initial');
   await waitCase(backup?'loss_P':'center_P');
@@ -188,6 +192,7 @@ try {
     await click('reset');await until(async()=> (await ui()).includes('已重置'),'reset');
     await click('load');await waitCase('center_P');await delay(1200);
     assert.equal(await evaluate("mode.index.case.id"),'center_P')
+  }
   }
   console.log('browser checks passed');await call('Browser.close');
 }finally{edge?.kill()}

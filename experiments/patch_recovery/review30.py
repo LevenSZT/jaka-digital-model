@@ -55,7 +55,7 @@ def check_station(root, keys):
     return rows
 
 
-def validate_trial(root, group, method, idx, base):
+def validate_trial(root, group, method, idx, base, *, condition=None, seed=SEEDS[0]):
     parent = root/'trials'/group
     path = parent/idx['path']
     if path.resolve().parent != parent.resolve():
@@ -66,7 +66,7 @@ def validate_trial(root, group, method, idx, base):
     info, geo = read(path/'result.json'), read(path/'audit.json')
     rec,_ = inspect(path)
     a,q,controls,h = data = arrays(path)
-    mu,shift = SPECS[group]
+    mu,shift = SPECS[group] if condition is None else condition
     if (len(a),len(q),info['phase_start']['lower'],info['release_index'],info['mu'],
         info['pickup_shift_mm'],info['dt'],info['mesh'],info['params'],info['angle'],
         info['transfer_bias_mm'],info['command_mm']) != (
@@ -88,7 +88,7 @@ def validate_trial(root, group, method, idx, base):
         raise ValueError('Rejected geometry')
     online = info['profile'] == group+'_adaptive'
     if online:
-        key,slip = independent(a[23550:23950],packets(PRESETS['loss_P'])[7],SEEDS[0])
+        key,slip = independent(a[23550:23950],packets(PRESETS['loss_P'])[7],seed)
         if method != key or info['lower_sensor'] != dict(method=key,slip_mm_s=slip):
             raise ValueError('Online choice does not match packet')
     elif info['lower_sensor'] or info['profile'] != group+'_'+method:

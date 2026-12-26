@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JAKA · 桌面训练中心</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f7;color:#142f40;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}header{background:#0f2b3c;color:#fff}
+main,nav{width:min(1200px,92%);margin:auto}nav,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}nav{height:64px}
+nav b{letter-spacing:2px}nav span{color:#95e1ce;font-size:13px}nav span:before{content:'';display:inline-block;width:7px;height:7px;background:#62debd;border-radius:50%;margin:0 9px 2px 0}
+h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:.02em}h2{font-size:19px}p,small{color:#587080}small{font-size:13px}main{padding:30px 0}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin:22px 0}
+.card,section{border-radius:15px;overflow:hidden;background:white;border:1px solid #d9e4e9}
+.card{color:inherit;text-decoration:none;transition:.18s}.card:hover{transform:translateY(-3px);box-shadow:0 10px 22px #18354b14;border-color:#84bdb5}
+.pic{position:relative;background:#16374a;overflow:hidden}.pic svg{display:block;width:100%;height:155px}.pic span{position:absolute;top:12px;left:17px;font:12px monospace;letter-spacing:2px;color:#b1d0db}
+.copy,section{padding:18px 22px}.copy p{font-size:14px;margin:6px 0 16px;min-height:46px}.copy b,.good{color:#007863}.copy b{font-size:14px}.copy b:after{content:' ↗'}button,select{font:inherit;color:#204051;border:1px solid #cad9df;background:white;border-radius:8px;padding:6px 12px;cursor:pointer}button:hover{background:#ecf6f4}
+section{margin:18px 0}.tools{display:flex;gap:8px;flex-wrap:wrap;font-size:13px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;margin:14px 0;font-size:14px;white-space:nowrap}th,td{padding:11px;border-bottom:1px solid #e2ebef}th{font-weight:500;color:#516b7c;background:#f3f7f8}.bad{color:#b4412b}.tag{border:1px solid #cadbde;padding:6px 11px;border-radius:8px;color:#426174;font-size:13px}
+summary{cursor:pointer}.detail{white-space:normal;min-width:160px;font-size:13px;max-width:300px}#study{background:#e4f2ef;color:#145848;border:0;font-size:14px}strong{font-weight:600}
+@media(max-width:760px){.cards{grid-template-columns:1fr}.pic svg{height:130px}.copy p{min-height:0}nav b{letter-spacing:0}h1{font-size:25px}.copy,section{padding:16px}nav span{font-size:11px}}
+</style>
+<header><nav><b>JAKA　/　训练中心</b><span>仅本机仿真　·　MuJoCo</span></nav></header>
+<main>
+<div class="row"><div><h1>桌面操作训练</h1><p>选择任务，运行物理仿真，复核夹持、搬运与放置结果。</p></div><div class="tag">默认 C7　／　左侧 CAD 双瓣钳</div></div>
+<div class="cards">
+<a class="card" href="/ring"><div class="pic"><span>01 / RING</span><svg id="ring" viewBox="0 0 360 155"></svg></div>
+<div class="copy"><h2>双环套柱</h2><p>选取目标柱和顺序，观察钳瓣夹持、提起与套入。支持调整台面及环柱位置。</p><b>进入套环台</b></div></a>
+<a class="card" href="/arc"><div class="pic"><span>02 / ARC</span><svg id="arc" viewBox="0 0 360 155"></svg></div>
+<div class="copy"><h2>双弧形件放置</h2><p>改变钝弧形件初角、质量和偏移，检查两个工件的中心偏差及偏航角。</p><b>进入弧形件台</b></div></a>
+<a class="card" href="/flex"><div class="pic"><span>03 / FLEX</span><svg id="flex" viewBox="0 0 360 155"></svg></div>
+<div class="copy"><h2>柔性片放置</h2><p>对比延迟、丢包及超时工况，在 5 mm 目标范围内检查落点与静置状态。</p><b>进入反馈实验台</b></div></a>
+</div>
+<section><div class="row"><h2>本机训练记录</h2><div class="tools">
+<select id="filter" aria-label="筛选任务"><option value="">全部任务</option><option value="ring">双环套柱</option><option value="arc">弧形件</option><option value="flex">柔性片</option></select>
+<button id="refresh">刷新</button><button id="csv">导出 CSV</button><button id="json">导出 JSON</button></div></div>
+<p id="stats" aria-live="polite">正在核对记录…</p>
+<div class="scroll"><table><thead><tr><th>完成时间</th><th>任务 / 路线</th><th>仿真时长</th><th>最大落点偏差</th><th>检查项</th><th>验收详情</th></tr></thead><tbody id="rows"></tbody></table></div>
+<small>仅记录完整运行。中止、重置和历史回放不计入完成数。检查项为通过数 / 总数，按各任务原验收条件判定，不用于操作员能力评级。</small></section>
+<section id="study" hidden></section>
+<small>右侧电钩仅配合运动或停驻。平台未验证双臂夹持交接，也不连接实体设备。</small>
+</main>
+<script>
+const $=id=>document.getElementById(id),types={ring:'套环',arc:'弧形件',flex:'柔性片'};
+const board='<path d="M32 92 L169 40 331 78 195 138Z" fill="#21485c" stroke="#557f90"/><path d="M32 92v7l163 46 136-60v-7l-136 60Z" fill="#0e293b"/>';
+const ring=(x,y,c)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="27" ry="10" fill="none" stroke="'+c+'" stroke-width="6"/>';
+$('ring').innerHTML=board+Array.from({length:4},(_,i)=>'<g transform="translate('+(130+i*43)+' '+(68+i*11)+')"><path d="M0 0v-40" stroke="#a0bfc8" stroke-width="9"/><ellipse cy="-40" rx="4.5" ry="2" fill="#e9f6fc"/></g>').join('')+ring(113,95,'#ffb15f')+ring(183,112,'#61e2bb');
+$('arc').innerHTML=board+'<g stroke-width="6" fill="none" stroke-linecap="round"><path d="M95 78Q120 115 176 83" stroke="#ffb15f"/><path d="M177 106Q218 137 253 92" stroke="#61e2bb"/></g><g stroke="#9dbfc9" stroke-dasharray="5 3" fill="none"><ellipse cx="172" cy="63" rx="29" ry="10"/><ellipse cx="244" cy="78" rx="29" ry="10"/></g>';
+const point=(i,j)=>[91+i*11+j*6,79+i*3-j*4-14*Math.sin(i*Math.PI/8)+10*Math.sin(j*.7+i*.5)];
+$('flex').innerHTML=board+ring(239,97,'#ffb15f')+Array.from({length:64},(_,k)=>{const i=k%8,j=k>>3;return '<polygon fill="#2d9e93" stroke="#9ceadb" stroke-width=".9" points="'+[point(i,j),point(i+1,j),point(i+1,j+1),point(i,j+1)].join(' ')+'"/>'}).join('');
+let records=[];
+const shown=()=>records.filter(x=>!$('filter').value||x.task===$('filter').value);
+const labels={clock:'时钟',finite:'数值',jaw_range:'开合范围',expected_contacts:'接触对象',lift:'提起',grasp:'夹取',hold:'保持',released:'释放',continuous:'运动连续性',reference:'参考轨迹',geometry:'几何',heading:'偏航',center:'中心',clearance:'脱离间隔',target:'目标范围',landing:'落点',bilateral:'双瓣接触',closed:'闭合',transport:'搬运',held_until_open:'开钳前保持',resting:'静置',rigid_clear:'刚体碰撞',overlap:'重叠',hinge:'铰链'};
+function paint(){
+ const items=shown();$('rows').replaceChildren();
+ $('stats').textContent=items.length?'已完成 '+items.length+' 次　·　验收通过 '+items.filter(x=>x.passed).length+' 次':'暂无完整记录。选择上方任务并运行至结束。';
+ for(const x of items){
+  const tr=$('rows').insertRow();
+  for(const t of [x.created.slice(0,19).replace('T',' '),types[x.task]+' / '+x.key,(x.time_ms/1000).toFixed(3)+' s',x.error_mm.toFixed(3)+' mm',x.count+' / '+x.total])tr.insertCell().textContent=t;
+  const d=document.createElement('details'),head=document.createElement('summary');head.className=x.passed?'good':'bad';head.textContent=x.passed?'通过':'未通过';d.append(head);
+  const desc=document.createElement('div');desc.className='detail';desc.textContent=Object.entries(x.checks).map(([k,v])=>(v?'✓ ':'× ')+(labels[k]||k)).join('　');d.append(desc);tr.insertCell().append(d)
+ }
+ $('csv').disabled=$('json').disabled=!items.length
+}
+async function load(){
+ try{
+  const r=await fetch('/scores');records=(await r.json()).scores;paint();
+  const t=await (await fetch('/study')).json();$('study').hidden=!t.groups;
+  if(t.groups)$('study').textContent='第 31 阶段离线实验　／　临界工况 '+t.passed+' / '+t.groups+' 通过　·　数据缺失或迟到时拒绝执行 '+t.rejected+' 次。该批实验与上方训练记录分开统计。'
+ }catch(e){$('stats').textContent='无法读取实验记录，请检查服务后刷新。'}
+}
+function download(csv){
+ const keys=['created','task','key','passed','count','total','time_ms','error_mm','trace'];
+ const body=csv?'\ufeff'+[keys.join(','),...shown().map(r=>keys.map(k=>r[k]).join(','))].join('\r\n'):JSON.stringify(shown(),null,2);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:csv?'text/csv':'application/json'}));a.download='training.'+(csv?'csv':'json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+}
+$('csv').onclick=()=>download(true);$('json').onclick=()=>download(false);$('refresh').onclick=load;$('filter').onchange=paint;window.addEventListener('pageshow',load)
+</script></html>
