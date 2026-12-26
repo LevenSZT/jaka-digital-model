@@ -15,7 +15,7 @@ CASES=('center_P','center_L','center_D','early_P','late_P','loss_P','reorder_P',
        'overrun_P','novel1_P','novel1_L','novel2_P','novel2_L')
 
 
-def audit(root,key,models,jid='archive',*,standby=None):
+def audit(root,key,models,jid='archive',*,standby=None,recovery=None):
     c=PRESETS[key]
     idx,path,log=locate(root,key,jid)
     rec,_=inspect(path)
@@ -51,13 +51,16 @@ def audit(root,key,models,jid='archive',*,standby=None):
             if tick>20000 or expected['complete']>tick:
                 raise ValueError('Deadline violation')
     activation=expected['apply']
-    use_backup=standby is not None and activation is None
+    use_backup=(standby is not None or recovery is not None) and activation is None
     if use_backup:
         if not expected['fallback']:
             raise ValueError('Backup without rejected feedback')
         activation=20000
         expected.update(standby_us=activation)
-        command,backup=standby(c['shift'])
+        if recovery is None:
+            command,backup=standby(c['shift'])
+        else:
+            command,backup,expected['recovery']=recovery(c,stream,a[:start-50],e['recovery'])
     if (e!=expected or list(command)!=idx['correction'] or rec['qualified']!=idx['qualified']
             or idx['error_mm']!=rec['error_mm'] or idx['failure']!=rec['failure']
             or idx['prefix']!=(start+activation//100 if activation is not None else len(a))

@@ -77,7 +77,7 @@ def check_standby(m, standby):
     return command, plan
 
 
-def run(dest,root,c,cache,progress=None,*,standby=None):
+def run(dest,root,c,cache,progress=None,*,standby=None,recovery=None):
     ref=validate(root,c)
     base=arrays(ref)
     cut=read(ref/'result.json')['phase_start']['lower']
@@ -96,12 +96,26 @@ def run(dest,root,c,cache,progress=None,*,standby=None):
         command,used=check_standby(m,standby)
         options.update(lower_controller=lambda history:(command,{}),
                        lower_solver=lambda xy,ms:used,lower_wait_ms=END//1000)
+    if recovery is not None:
+        if standby is not None or cache or c['lag'] < 10:
+            raise ValueError('Recovery requires a fresh trial and lag >=10 ms')
+        recovery.prepare(m)
+        primary_history=[]
+        primary_meta=None
+
     def tick(i,phase,block):
+        nonlocal primary_meta
+        if recovery is not None and primary_needed:
+            if m.cut-8 < i <= m.cut:
+                primary_history.append(block.copy())
+            if i == m.cut+poll//STEP:
+                _,primary_meta=observe(np.concatenate(primary_history))
         monitor.update(i,phase,block)
         if progress:
             progress(i,monitor,event,wall)
 
-    if not event['fallback']:
+    primary_needed=not event['fallback']
+    if primary_needed:
         poll=event['poll']
         wait=(poll+STEP)//1000
         m.prepare(root/'models',wait)
@@ -138,6 +152,20 @@ def run(dest,root,c,cache,progress=None,*,standby=None):
 
         options.update(lower_controller=observe,lower_solver=solve,lower_wait_ms=poll//1000,
                        observation_age_ms=(poll-event['stamp'])//1000)
+    if recovery is not None:
+        # The 10 ms primary poll above can affect tick +15 ms at the earliest.
+        # At +15 ms use a separate, older packet only if the primary missed.
+        if primary_needed and event['poll']!=10000:
+            raise ValueError('Unsupported primary tick')
+        def select(history):
+            nonlocal command,used
+            if primary_needed and primary_meta is None:
+                raise ValueError('Missing primary decision')
+            if event['apply'] is None:
+                command,used,event['recovery']=recovery.pick(history,stream,c['seed'])
+            return command,primary_meta or {}
+        options.update(lower_controller=select,lower_solver=lambda xy,ms:used,
+                       lower_wait_ms=15,observation_age_ms=20)
     parent=folder(dest,c)
     parent.mkdir(parents=True,exist_ok=False)
     path=simulate(parent,c,cache,on_tick=tick,**options)
@@ -146,7 +174,7 @@ def run(dest,root,c,cache,progress=None,*,standby=None):
         raise ValueError('Rejected geometry')
     a,q,ctrl,h=trial=arrays(path)
     activation=event['apply']
-    if standby is not None and activation is None:
+    if (standby is not None or recovery is not None) and activation is None:
         activation=END
         event.update(standby_us=activation)
     prefix=cut+activation//100 if activation is not None else len(a)

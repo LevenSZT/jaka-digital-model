@@ -26,7 +26,7 @@ def write_progress(path,value):
     return False
 
 
-def worker(root,jid,key,*,standby=None):
+def worker(root,jid,key,*,standby=None,recovery=None):
     job=root/'browser'/jid
     if read(job/'request.json')!=dict(id=jid,key=key):
         raise ValueError('Request mismatch')
@@ -47,7 +47,7 @@ def worker(root,jid,key,*,standby=None):
             report(False)
 
     progress(0,None,{},dict())
-    path=run(job,root,PRESETS[key],{},progress,standby=standby)
+    path=run(job,root,PRESETS[key],{},progress,standby=standby,recovery=recovery)
     dump(job/'done.json',dict(id=jid,key=key,tick=905,path=path.name))
 
 

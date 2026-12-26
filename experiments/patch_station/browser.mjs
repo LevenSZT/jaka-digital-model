@@ -7,9 +7,10 @@ import path from 'node:path';
 
 import {setTimeout as delay} from 'node:timers/promises';
 
-const backup = process.argv[2]==='backupcheck';
-if (!['livecheck','faultcheck','backupcheck'].includes(process.argv[2]) || !process.argv[3]) {
-  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck <station-output-directory>');
+const recovery = process.argv[2]==='recoverycheck';
+const backup = process.argv[2]==='backupcheck' || recovery;
+if (!['livecheck','faultcheck','backupcheck','recoverycheck'].includes(process.argv[2]) || !process.argv[3]) {
+  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck <station-output-directory>');
 }
 const out=path.resolve(process.argv[3]);
 const url=new URL((await readFile(path.join(out,'lab_url.txt'),'utf8')).trim());
@@ -117,11 +118,16 @@ try {
     assert.equal(rec.row.stable100,trial.stable);
     assert.equal(rec.row.policy,trial.case.policy);
     assert.equal(rec.row.apply_us,audit.event.apply);
-    if(backup){
+    if(backup && archive){
       assert.equal(rec.row.standby_us,20000);
       assert.equal(rec.row.apply_us,null);
-      assert.deepEqual([rec.row.command_x_mm,rec.row.command_y_mm],[-3,-2]);
-      assert.equal(await evaluate("document.getElementById('apply').textContent"),'备用轨迹 · 20 ms');
+      assert.deepEqual([rec.row.command_x_mm,rec.row.command_y_mm],recovery?[-3.5,-2.6]:[-3,-2]);
+      assert.equal(await evaluate("document.getElementById('apply').textContent"),recovery?'加强补偿 · 20 ms':'备用轨迹 · 20 ms');
+      if(recovery){
+        assert.equal(vals[keys.indexOf('recovery')],'strong');
+        assert.equal(+vals[keys.indexOf('slip_mm_s')],audit.event.recovery.slip_mm_s);
+        assert.equal(rec.row.selection_us,audit.event.recovery.selection_us);
+      }
       assert.equal(vals[keys.indexOf('standby_us')],'20000');
     }
     assert.equal(rec.row.error_mm,base.final_offset_mm);
@@ -137,6 +143,18 @@ try {
       const [group,policy]=key.split('_');
       await sel('scenario',group);await sel('policy',policy);await click('load');
       await waitCase(key);await verify(key,true);
+    }
+    if(recovery){
+      await sel('scenario','center');await sel('policy','P');
+      await click('run');
+      await until(()=>evaluate("!document.getElementById('halt').disabled"),'run');
+      await click('halt');
+      await until(async()=> (await ui()).includes('已暂停'),'pause');
+      const t=await evaluate("document.getElementById('progress').value");
+      await click('tick');
+      await until(async()=> (await evaluate("document.getElementById('progress').value"))===t+1,'step');
+      await click('halt');await waitCase('center_P');
+      await verify('center_P',false);await shot('computed');
     }
   }else if(process.argv[2]==='livecheck'){
     await verify('center_P',true);
