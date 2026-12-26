@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手动夹持训练 · C7</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3f5;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;color:#163245}
+header{background:#102b3b;color:white}nav,main{max-width:1390px;margin:auto;padding:17px 3vw}nav,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+nav a{color:#95ebdc;text-decoration:none}nav span,.end{margin-left:auto}main{display:grid;grid-template-columns:1fr 335px;gap:20px;padding-top:28px}
+article,aside{border-radius:16px;background:white;overflow:hidden;min-width:0}aside{padding:22px}h1{font-size:23px;margin:0 0 16px}
+#stage{position:relative;background:#102435;height:clamp(350px,60vh,760px)}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#labels,#hotspot,.mark{position:absolute;pointer-events:none}#labels{inset:0}
+.mark,#hotspot{transform:translate(-50%,-50%);color:#bfd1de;background:#0d2133dd;border-radius:6px;border:1px solid;padding:0 7px}
+#hotspot{color:#ffc279}#hotspot.hit{color:#ff816a}
+button,select{border:0;font:inherit;border-radius:8px;padding:8px 12px;background:#eaf1f4;color:inherit;cursor:pointer}
+button:enabled:hover{filter:brightness(.93)}button:disabled{opacity:.45;cursor:default}select{flex:1}
+.pad{padding:14px 18px}#status{background:#e4f3f0;padding:14px;border-radius:9px;margin:18px 0;font-weight:600;color:#126457}
+#status[data-state=error]{color:#8d2f21;background:#fff2eb}
+input{accent-color:#08766d;width:100%;margin:10px 0 16px}#seek{flex:1;min-width:70px;margin:0}
+#go,#release,#clamp{flex:1;color:white;background:#066f68;font-weight:bold}
+#go{width:100%;margin-top:12px}#release{background:#265673}small,p{color:#546e7e;font-size:14px}
+progress{width:100%;accent-color:#13a792;height:10px}#metric{font-variant-numeric:tabular-nums}
+#inputs{font-size:14px;padding-left:22px}#verdict{font-weight:bold}hr{border:0;border-top:1px solid #e0e8eb;margin:16px 0}
+@media(max-width:920px){main{grid-template-columns:1fr}#stage{height:43vh}nav span{display:none}}
+</style>
+<header><nav><a href="/">‹ 训练中心</a>　/　手动夹持训练<span>C7　·　MuJoCo　/　1 ms　本机仿真</span></nav></header>
+<main>
+<article>
+<div class="row pad"><button id="whole">全机</button><button id="iso">工作台</button><button id="near">钳尖</button><button id="side">侧视</button><button id="topView">俯视</button><small class="end">拖动旋转 · 滚轮缩放</small></div>
+<div id="stage"><canvas id="view"></canvas><div id="labels"></div><div id="hotspot" hidden></div></div>
+<div class="pad"><div id="metric"></div><div class="row"><button id="replay" disabled>回放</button><input aria-label="回放进度" type="range" id="seek" min="0" max="0" disabled><button id="export" disabled>导出 JSON</button></div></div>
+<div class="row pad"><b>本机回放</b><select id="archive" aria-label="历史记录" style="min-width:0;max-width:100%" disabled></select><button id="load" disabled>查看记录</button></div>
+</article>
+<aside><h1>引导式夹持</h1>
+<div class="row"><select id="task" aria-label="任务"><option value="C7-BA01">双套环 · BA01</option><option value="C7-arc07">双弧形件 · 07</option></select><button id="reset">重置</button></div>
+<div id="status" role="status">载入模型…</div><progress id="progress" max="1" value="0"></progress>
+<p>沿预设路径行进，到夹取和释放位置自动停下。此时仿真时钟暂停，等待你的操作。</p>
+<label for="grip">钳瓣夹合指令 <b id="pct">100%</b></label><input type="range" id="grip" min="0" max="100" value="100">
+<div class="row"><button id="clamp" disabled>夹取 · A</button><button id="release" disabled>释放 · B</button></div>
+<button id="go" disabled>前进到操作点</button>
+<p>使用鼠标、键盘 A / B 或标准手柄。100% 对应参考轨迹的夹合角度，降低夹合量可能滑落或偏离参考轨迹。</p>
+<hr><div id="verdict">等待操作</div><ol id="inputs"></ol><small id="pad">未连接手柄</small>
+<p>重置或切换任务会保存已运行的片段。中止与回放不计入成绩。列表显示最近 40 条。</p>
+</aside></main>
+<script type="module" src="/manual.js"></script></html>

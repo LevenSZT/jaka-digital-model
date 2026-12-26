@@ -55,7 +55,7 @@ def check_station(root, keys):
     return rows
 
 
-def validate_trial(root, group, method, idx, base, *, condition=None, seed=SEEDS[0]):
+def validate_trial(root, group, method, idx, base, *, condition=None, seed=SEEDS[0], observer=None):
     parent = root/'trials'/group
     path = parent/idx['path']
     if path.resolve().parent != parent.resolve():
@@ -88,8 +88,13 @@ def validate_trial(root, group, method, idx, base, *, condition=None, seed=SEEDS
         raise ValueError('Rejected geometry')
     online = info['profile'] == group+'_adaptive'
     if online:
-        key,slip = independent(a[23550:23950],packets(PRESETS['loss_P'])[7],seed)
-        if method != key or info['lower_sensor'] != dict(method=key,slip_mm_s=slip):
+        stream = packets(PRESETS['loss_P'])
+        if observer is None:
+            key,slip = independent(a[23550:23950],stream[7],seed)
+            expected = dict(method=key,slip_mm_s=slip)
+        else:
+            expected = observer(a[23550:23950],stream,seed)[1]
+        if method != expected['method'] or info['lower_sensor'] != expected:
             raise ValueError('Online choice does not match packet')
     elif info['lower_sensor'] or info['profile'] != group+'_'+method:
         raise ValueError('Counterfactual label changed')

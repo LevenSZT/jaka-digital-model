@@ -9,8 +9,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const recovery = process.argv[2]==='recoverycheck';
 const backup = process.argv[2]==='backupcheck' || recovery;
-if (!['livecheck','faultcheck','backupcheck','recoverycheck','trainingcheck'].includes(process.argv[2]) || !process.argv[3]) {
-  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck|trainingcheck <station-output-directory>');
+if (!['livecheck','faultcheck','backupcheck','recoverycheck','trainingcheck','operatorcheck'].includes(process.argv[2]) || !process.argv[3]) {
+  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck|trainingcheck|operatorcheck <station-output-directory>');
 }
 const out=path.resolve(process.argv[3]);
 const url=new URL((await readFile(path.join(out,'lab_url.txt'),'utf8')).trim());
@@ -83,7 +83,10 @@ try {
     if(status?.includes('中止')) throw Error(status);
     return status?.includes('已完成 · '+key)
   },key);
-  if(process.argv[2]==='trainingcheck'){
+  if(process.argv[2]==='operatorcheck'){
+    const {check} = await import('../patch_operator/operator_check.mjs');
+    await check({evaluate,until,shot,click,sel,ui,temp});
+  }else if(process.argv[2]==='trainingcheck'){
     const {check} = await import('../patch_training/training_check.mjs');
     await check({evaluate,until,shot,click,sel,ui,waitCase,temp,capture});
   }else{
