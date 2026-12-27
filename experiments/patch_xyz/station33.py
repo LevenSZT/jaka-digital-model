@@ -31,7 +31,7 @@ def dispatch(root, sessions, msg, factory=Cartesian):
     folder.mkdir(exist_ok=True)
     extra={}
     if cmd=='start':
-        new=factory()
+        new=factory.create(msg) if hasattr(factory,'create') else factory()
         if c:
             if not c.done and c.revision:
                 persist(folder,c)
@@ -49,24 +49,36 @@ def dispatch(root, sessions, msg, factory=Cartesian):
     else:
         sessions.move_to_end(token)
         try:
-            frames=c.attempt(cmd,msg.get('delta') if cmd=='move' else None)
+            before=len(c.inputs)
+            if cmd=='go' and hasattr(c,'waypoint'):
+                frames=c.waypoint(msg.get('goal'))
+            else:
+                frames=c.attempt(cmd,msg.get('delta') if cmd=='move' else None)
         except Rejected as exc:
             return dict(rejected=str(exc),revision=c.revision)
         extra['entry']=c.inputs[-1]
+        if len(c.inputs)-before>1:
+            extra['entries']=c.inputs[before:]
         if c.done:
             r=c.result
             trace=sha256(json.dumps(c.inputs,sort_keys=True).encode()).hexdigest()
             result=score('xyz',c.key,r['checks'],r['passed'],r['error_mm'],c.ms,
                          trace=trace,hold=r['hold'],lift_mm=r['lift_mm'])
+            if 'rings' in r:
+                result.update(rings=r['rings'],posts=r['posts'],first=r['first'])
             result['recording']=persist(folder,c,result)
             save(root,result)
             extra['assessment']=result
+    if c.scene.get('pair'):
+        extra.update(lane=c.lane,first=c.first,posts=c.posts,
+                     targets={k:v.tolist() for k,v in c.target().items()})
     return dict(token=token,revision=c.revision,state=c.state,frames=frames,
                 tip=c.tip(c.q).tolist(),**extra)
 
 
 class Station(Operator):
     factory=Cartesian
+    title='XYZ 自主套环'
 
     def do_GET(self):
         if not self.valid():
@@ -78,6 +90,7 @@ class Station(Operator):
             <a id="xyz" href="/xyz" style="color:white;font-size:20px;font-weight:bold">XYZ 自主套环　→</a>
             　C7 左臂 · 位移控制与碰撞预检　
             <a href="/manual" style="color:#a6fae8">引导式夹持训练</a></section>"""
+            links=links.replace('XYZ 自主套环',self.title)
             html=html.replace('<main>','<main>'+links).replace("types={ring:", "types={xyz:'自主套环',ring:")
             html=html.replace('<option value="ring">','<option value="xyz">自主套环</option><option value="ring">')
             return self.send(html.encode(),'text/html')

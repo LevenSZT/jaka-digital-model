@@ -38,12 +38,21 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 <div class="row"><button id="replay" disabled>回放</button><input id="seek" type="range" min="0" max="0" aria-label="回放进度" disabled><button id="export" disabled>导出 JSON</button></div>
 <div class="row" style="margin-top:12px"><select id="archive" aria-label="本机操作历史"></select><button id="load" disabled>查看记录</button></div>
 <p>回放读取显示帧。重置保存已执行的片段，中止与回放不计分。</p></div></article>
-<aside><div class="row"><h1>橙环 → B 柱</h1><button class="end" id="reset" disabled>重置</button></div>
+<aside><div class="row"><h1 id="headline">XYZ 自主套环</h1><button class="end" id="reset" disabled>重置</button></div>
+<div id="pair" hidden>
+<div class="row" style="margin-top:12px">
+<label>橙环 <select id="orange"><option>A</option><option selected>B</option><option>C</option><option>D</option></select></label>
+<label>绿环 <select id="green"><option>A</option><option>B</option><option>C</option><option selected>D</option></select></label>
+<button id="assign" class="end">换柱开局</button>
+</div>
+<p id="round"></p>
+</div>
 <div id="status" role="status">正在载入模型与接近路径…</div>
 <div class="bar" style="border-radius:8px"><span>末点 mm</span><span id="coords">X / Y / Z</span></div>
 <h2>推荐目标 · 分步计算</h2>
+<button id="above" hidden style="background:#13655f;color:white;width:100%;margin-bottom:8px">移至绿环上方</button>
 <div id="route" class="row"><button id="pick">定位</button><button id="up">提起</button><button id="across">移至 B</button><button id="drop">下降</button><button id="retreat">撤离</button></div>
-<p>点击目标直接执行位移。定位后夹取，下降后释放，撤离后验收。也可自行调整下方坐标。</p>
+<p id="guide">点击目标直接执行位移。定位后夹取，下降后释放，撤离后验收。也可自行调整下方坐标。</p>
 <div class="row"><button id="close">夹取</button><button id="open">释放</button><button id="finish">验收</button></div>
 <hr><div class="row"><b>点动</b><select id="step" aria-label="步长" class="end"><option>0.5</option><option selected>1</option><option>2</option><option>5</option></select>mm</div>
 <div class="grid" id="jog" style="margin-top:9px"></div>

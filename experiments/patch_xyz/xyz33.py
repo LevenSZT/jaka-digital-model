@@ -33,6 +33,10 @@ def clone(src):
 
 class Cartesian:
     study_type=PortStudy
+    lane=0
+
+    def inside(self,end):
+        return not (np.any(end-self.pick < [-68,-32,-12]) or np.any(end-self.pick > [40,80,58]))
 
     def prepare_approach(self):
         pass
@@ -93,7 +97,7 @@ class Cartesian:
         if action=='move':
             v=vector(delta)
             end=self.tip(start)+v
-            if np.any(end-self.pick < [-68,-32,-12]) or np.any(end-self.pick > [40,80,58]):
+            if not self.inside(end):
                 raise Rejected('超出本工位 XYZ 训练范围')
             count=int(np.ceil(norm(v)/2))
             u=np.linspace(0,1,count+1)
@@ -111,7 +115,7 @@ class Cartesian:
             label={'close':'grasp_pose','open':'lower_to_peg','finish':'approach'}[action]
         if np.any(path[:,:11]<self.left.lo) or np.any(path[:,:11]>self.left.hi):
             raise Rejected('左臂或腕部达到限位')
-        audit=validate(self.study,(self.left,self.right),self.ports,self.board,[(0,label,dt,path)])
+        audit=validate(self.study,(self.left,self.right),self.ports,self.board,[(self.lane,label,dt,path)])
         R=self.left.pose(path[:,:11])[1]
         angle=float(np.rad2deg(Rotation.from_matrix(R@self.orientation.T).magnitude()).max())
         if angle>1:
@@ -124,6 +128,7 @@ class Cartesian:
         return path,dt,audit
 
     def attempt(self,action,delta=None):
+        lane=self.lane
         if (self.done or self.revision>=120 or action not in ('move','open','close','finish')
                 or (action=='close' and self.state!='approach')
                 or (action=='open' and not self.closed)
@@ -150,19 +155,19 @@ class Cartesian:
             for _ in motion_steps(l.m,l.d,poses[j][1],poses[i][1],l.ctrl,c,duration,
                                   (poses[j][2],poses[i][2])):
                 l.ms+=1
-                l._contact(0,phase)
+                l._contact(lane,phase)
                 if l.issues:
                     raise Rejected('物理接触冲突 '+','.join(sorted(l.issues)))
                 if not np.isfinite(l.d.qpos).all() or not np.isfinite(l.d.qvel).all():
                     raise Rejected('物理积分异常')
-                lift=1000*(l.d.xipos[l.rings[0],2]-l.plan['lanes'][0]['ring'][2])
-                l.lift[0]=max(l.lift[0],float(lift))
+                lift=1000*(l.d.xipos[l.rings[lane],2]-l.plan['lanes'][lane]['ring'][2])
+                l.lift[lane]=max(l.lift[lane],float(lift))
                 if (l.ms-t0)%40==0:
-                    frames.append(l.frame(0,phase))
+                    frames.append(l.frame(lane,phase))
             j=i
             l.ctrl=c
         if not frames or frames[-1]['ms']!=l.ms:
-            frames.append(l.frame(0,phase))
+            frames.append(l.frame(lane,phase))
         trace=np.asarray(l.trace)
         if (not np.isfinite(trace).all() or trace[:,8:10].min()<0 or
                 trace[:,8:10].max()>np.deg2rad(25) or abs(l.d.time-l.ms*.001)>1e-7):
@@ -170,12 +175,12 @@ class Cartesian:
         prev=np.vstack((self.lab.trace[-1],trace))
         if any(norm(np.diff(prev[:,k:k+3],axis=0)).max()>=.001 for k in (0,3)):
             raise Rejected('工件位置不连续')
-        if action=='close' and l.contacts[0]!=2:
+        if action=='close' and l.contacts[lane]!=2:
             raise Rejected('未形成双瓣接触，请调整 XYZ 后重试')
         # Give the shared display FK only the local knots for this command.
         for f in frames:
             f['ms']-=t0
-        proxy=SimpleNamespace(m=l.m,poses=poses,timeline=[(0,phase,moves)],
+        proxy=SimpleNamespace(m=l.m,poses=poses,timeline=[(lane,phase,moves)],
               plan=dict(H=self.H,steps=[(0,phase,dt,[0])],ms=l.ms-t0))
         attach_arms(proxy,frames)
         for f in frames:
@@ -192,18 +197,22 @@ class Cartesian:
         self.revision+=1
         self.inputs.append(dict(action=action,delta=delta,ms=l.ms,audit=audit,
                          knots=path.tolist(),dt=dt,
-                         q=self.q.tolist(),tip_mm=self.tip(self.q).tolist(),contacts=l.contacts[0]))
+                         q=self.q.tolist(),tip_mm=self.tip(self.q).tolist(),contacts=l.contacts[lane],lane=lane))
         if action=='finish':
             self.done=True
             self.state='done'
-            err=float(norm(l.d.xipos[l.rings[0],:2]-l.targets[0])*1000)
-            checks=dict(lift=l.lift[0]>25,hold=(l.retained()[0] or 0)>=.95,
-                        seated=l._seated(0),clearance=l.ms-l.last_touch[0]>=80,
-                        landing=err<=1.5,contacts=not l.issues)
-            self.result=dict(passed=all(checks.values()),error_mm=err,
-                    checks={k:bool(v) for k,v in checks.items()},hold=l.retained()[0],
-                    lift_mm=l.lift[0],time_ms=l.ms)
+            self.result=self.assess(lane)
         return frames
+
+    def assess(self,lane):
+        l=self.lab
+        err=float(norm(l.d.xipos[l.rings[lane],:2]-l.targets[lane])*1000)
+        checks=dict(lift=l.lift[lane]>25,hold=(l.retained()[lane] or 0)>=.95,
+                    seated=l._seated(lane),clearance=l.ms-l.last_touch[lane]>=80,
+                    landing=err<=1.5,contacts=not l.issues)
+        return dict(passed=all(checks.values()),error_mm=err,
+                    checks={k:bool(v) for k,v in checks.items()},hold=l.retained()[lane],
+                    lift_mm=l.lift[lane],time_ms=l.ms)
 
     def target(self):
         return dict(pick=self.pick,up=self.pick+[0,0,35],

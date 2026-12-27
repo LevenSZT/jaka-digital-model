@@ -10,7 +10,15 @@ function lock(){
   const review=!busy && (archive||run?.state==='done');
   for(const b of document.querySelectorAll('aside button,aside input,aside select'))b.disabled=!live;
   $('reset').disabled=busy;
+  for(const k of ['orange','green','assign'])$(k).disabled=busy;
+  $('assign').disabled=busy || $('orange').value===$('green').value;
   $('pick').disabled=$('close').disabled=!live || run.state!=='approach';
+  $('above').hidden=!live || !info?.pair || run.lane!==1 || run.state!=='approach';
+  if(!$('above').hidden){
+    const near=k=>Math.hypot(...targets[k].map((v,i)=>v-run.tip[i]))<.05;
+    $('above').disabled=near('above');
+    $('pick').disabled=!near('above');
+  }
   for(const id of ['up','across','drop','open'])$(id).disabled=!live || run.state!=='holding';
   $('retreat').disabled=$('finish').disabled=!live || run.state!=='released';
   $('seek').disabled=$('replay').disabled=!review;
@@ -33,8 +41,9 @@ function show(i){
   view.update(f);
   $('seek').value=i;
   $('time').textContent=(f.ms/1000).toFixed(3)+' s';
-  $('contact').textContent='接触钳瓣 '+f.contacts[0]+' / 2';
-  $('lift').textContent='最大提升 '+f.lift[0].toFixed(2)+' mm';
+  const lane=f.lane??0;
+  $('contact').textContent=(info?.pair?(lane?'绿环 · ':'橙环 · '):'')+'接触钳瓣 '+f.contacts[lane]+' / 2';
+  $('lift').textContent='最大提升 '+f.lift[lane].toFixed(2)+' mm';
 }
 function stop(){epoch++;playing=false;$('replay').textContent='回放'}
 async function animate(from){
@@ -51,6 +60,21 @@ async function animate(from){
 }
 function describe(){
   const e=inputs.at(-1), a=e?.audit;
+  const lane=run.lane??e?.lane??0, dest=info.plan.targets[lane], color=lane?'绿环':'橙环';
+  $('headline').textContent=color+' → '+dest+' 柱';
+  $('across').textContent='移至 '+dest;
+  $('pair').hidden=!info.pair;
+  if(info.pair){
+    const posts=info.plan.targets;
+    $('orange').value=posts[0];$('green').value=posts[1];
+    $('pick').textContent=lane?'下降定位':'定位';
+    $('finish').textContent=lane?'总验收':'验橙环';
+    $('guide').textContent=lane?'先移至绿环上方，再下降定位。释放后请撤离，总验收会复查两只环。':'先完成橙环，撤离后点击验橙环。通过后继续搬运绿环。换柱开局将重置当前进度。';
+    const first=run.first||run.assessment?.first||inputs.find(v=>v.checkpoint)?.checkpoint;
+    $('round').textContent='本局 '+posts[0]+' → '+posts[1]+'　'+(first?'橙环已通过 · '+first.error_mm.toFixed(3)+' mm':'第一步 · 橙环')+'　'+(info.warm?'复用接近位':'首次准备')+' '+info.setup_s.toFixed(2)+' s';
+    if(run.assessment?.rings)$('round').textContent=run.assessment.rings.map((r,i)=>
+      (i?'绿':'橙')+'环 '+posts[i]+' · '+r.error_mm.toFixed(3)+' mm').join('　');
+  }
   $('check').textContent=a?'RCM 最大误差 '+a.max_rcm_mm.toFixed(3)+' mm · '+(a.gap_bound?'双臂间隙下界 ':'双臂最小间隙 ')+a.gap_mm.toFixed(2)+' mm · 最小奇异值比 '+a.min_ratio.toFixed(4)+' · '+a.samples+' 个几何采样':'等待输入';
   if(a?.gap_bound)$('check').textContent+=' · 左侧关节余量 '+a.min_margin_deg.toFixed(2)+'°';
   if(a && a.min_margin_deg<.01)$('check').textContent+=' · 注意，存在关节贴近限位';
@@ -61,24 +85,25 @@ function describe(){
     status(archive?'archive':r.passed?'done':'failed',(archive?'回放 · ':'')+text);
     if(!r.passed)$('check').textContent+=' · 未通过 '+Object.keys(r.checks).filter(k=>!r.checks[k]).join(' / ');
   }else if(archive)status('archive','只读回放 · 中止片段 · 未计分');
-  else status(run.state,({approach:'接近完成 · 定位至橙环后夹取',holding:'夹取中 · 提起 → 移至 B → 下降 → 释放',released:'已释放 · 撤离后点击验收'})[run.state]);
+  else status(run.state,({approach:'请定位至'+color+'后夹取',holding:'提起 → 移至 '+dest+' → 下降 → 释放',released:'已释放 · 撤离后点击验收'})[run.state]);
 }
-async function send(action,delta){
+async function send(action,delta,goal,posts){
   if(busy)return;
   busy=true;stop();lock();status('busy',action==='start'?'正在载入工位…':'正在检查轨迹并计算接触…');
   try{
     const r=await fetch('/xyz/action',{method:'POST',headers:{...header,'Content-Type':'application/json'},
-      body:JSON.stringify({action,delta,token:run?.token,revision:run?.revision})});
+      body:JSON.stringify({action,delta,goal,posts,token:run?.token,revision:run?.revision})});
     if(!r.ok)throw Error('会话失效，请重置');
     const data=await r.json();
     if(data.rejected){held=null;status('rejected','已拒绝 · '+data.rejected);return}
     run=data;
+    if(data.targets)targets=data.targets;
     if(action==='start'){
       archive=false;info=data.scene;targets=data.targets;inputs=[];frames=data.frames.slice();
       if(info.approach)$('hint').textContent='按住方向键或点动按钮连续走最多 5 步，PageUp / PageDown 控制 Z。松开后当前一步仍会完成。腕部预留 2°。';
       await view.prepare(info);show(frames.length-1);
     }else{
-      inputs.push(data.entry);
+      inputs.push(...(data.entries||[data.entry]));
       const n=frames.length;
       frames.push(...data.frames);
       await animate(n);
@@ -90,9 +115,14 @@ async function send(action,delta){
   }catch(e){held=null;run=null;frames=[];archive=false;status('error',e.message)}
   finally{busy=false;lock()}
 }
-for(const k of route)$(k).onclick=()=>send('move',targets[k].map((v,i)=>v-run.tip[i]));
+for(const k of [...route,'above'])$(k).onclick=()=>info.pair?send('go',undefined,k):send('move',targets[k].map((v,i)=>v-run.tip[i]));
 for(const k of ['open','close','finish'])$(k).onclick=()=>send(k);
-$('reset').onclick=()=>send('start');
+$('reset').onclick=()=>send('start',undefined,undefined,info?.pair?info.plan.targets:undefined);
+$('assign').onclick=()=>send('start',undefined,undefined,$('orange').value+$('green').value);
+for(const k of ['orange','green'])$(k).onchange=()=>{
+  lock();
+  $('round').textContent=$('assign').disabled?'请为两只环选择不同的柱位':'点击换柱开局使新分配生效';
+};
 $('apply').onclick=()=>send('move',keys.map(k=>$(k).valueAsNumber));
 async function hold(button,source){
   if(held||busy||button.disabled)return;
