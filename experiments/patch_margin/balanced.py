@@ -20,15 +20,19 @@ def restricted(chain):
     return c
 
 
-def rebalance(chain,seed):
+def rebalance(chain,seed,rotations=None):
     """Keep tip, orientation and axis residual, trading redundant joint angles."""
     c=restricted(chain)
     seed=seed.copy()
     active=((seed<c.lo)|(seed>c.hi)).any(axis=1)
+    if rotations is not None:
+        active[:]=True
     if not active.any():
         return seed
     q=seed[active]
     tip,R,e=c.pose(q)
+    if rotations is not None:
+        R=rotations
 
     def residual(x):
         p,r,a=c.pose(x)

@@ -53,7 +53,7 @@ def dispatch(root, sessions, msg, factory=Cartesian):
             if cmd=='go' and hasattr(c,'waypoint'):
                 frames=c.waypoint(msg.get('goal'))
             else:
-                frames=c.attempt(cmd,msg.get('delta') if cmd=='move' else None)
+                frames=c.attempt(cmd,msg.get('delta') if cmd in ('move','yaw') else None)
         except Rejected as exc:
             return dict(rejected=str(exc),revision=c.revision)
         extra['entry']=c.inputs[-1]
@@ -69,7 +69,7 @@ def dispatch(root, sessions, msg, factory=Cartesian):
             result['recording']=persist(folder,c,result)
             save(root,result)
             extra['assessment']=result
-    if c.scene.get('pair'):
+    if c.scene.get('pair') or c.scene.get('arc36'):
         extra.update(lane=c.lane,first=c.first,posts=c.posts,
                      targets={k:v.tolist() for k,v in c.target().items()})
     return dict(token=token,revision=c.revision,state=c.state,frames=frames,
@@ -91,8 +91,14 @@ class Station(Operator):
             　C7 左臂 · 位移控制与碰撞预检　
             <a href="/manual" style="color:#a6fae8">引导式夹持训练</a></section>"""
             links=links.replace('XYZ 自主套环',self.title)
+            if getattr(self,'arc_link',False):
+                links=links.replace('</section>','<p><a id="arc36" href="/xyz?task=arc" '
+                    'style="color:white;font-size:20px;font-weight:bold">左臂双弧件 · XYZ 与偏航　→</a>'
+                    '　绿件先行 · 落点与方向验收</p></section>')
             html=html.replace('<main>','<main>'+links).replace("types={ring:", "types={xyz:'自主套环',ring:")
             html=html.replace('<option value="ring">','<option value="xyz">自主套环</option><option value="ring">')
+            if getattr(self,'arc_link',False):
+                html=html.replace('自主套环','XYZ 训练')
             return self.send(html.encode(),'text/html')
         if route=='/study':
             return self.send({})

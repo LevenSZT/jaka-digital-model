@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id);
 const route=['pick','up','across','drop','retreat'],keys=['x','y','z'];
 let view,run,info,frames=[],inputs=[],targets,busy=false,epoch=0,playing=false,archive=false;
 let held=null;
+const task=new URLSearchParams(location.search).get('task')==='arc'?'arc':'rings';
 const header={'X-Lab':'desktop'};
 function status(state,text){$('status').dataset.state=state;$('status').textContent=text}
 function lock(){
@@ -13,7 +14,14 @@ function lock(){
   for(const k of ['orange','green','assign'])$(k).disabled=busy;
   $('assign').disabled=busy || $('orange').value===$('green').value;
   $('pick').disabled=$('close').disabled=!live || run.state!=='approach';
-  $('above').hidden=!live || !info?.pair || run.lane!==1 || run.state!=='approach';
+  $('above').hidden=!live || !(info?.pair||info?.arc36) || !run.first || run.state!=='approach';
+  const turn=inputs.at(-1)?.command_deg||0;
+  const canTurn=live && info?.arc36 && run.state==='holding' && run.tip[2]-targets.pick[2]>=25;
+  $('negative').disabled=!canTurn || turn<=-8;
+  $('positive').disabled=!canTurn || turn>=8;
+  $('zero').disabled=!canTurn || !turn;
+  $('correct').disabled=!canTurn || turn!==0 || run.lane!==0;
+  $('greenTurn').disabled=!canTurn || turn!==0 || run.lane!==1;
   if(!$('above').hidden){
     const near=k=>Math.hypot(...targets[k].map((v,i)=>v-run.tip[i]))<.05;
     $('above').disabled=near('above');
@@ -44,6 +52,11 @@ function show(i){
   const lane=f.lane??0;
   $('contact').textContent=(info?.pair?(lane?'绿环 · ':'橙环 · '):'')+'接触钳瓣 '+f.contacts[lane]+' / 2';
   $('lift').textContent='最大提升 '+f.lift[lane].toFixed(2)+' mm';
+  if(info?.arc36){
+    const last=inputs.findLast(e=>e.ms<=f.ms);
+    const obj=f.orientation?.yaw_deg[lane];
+    $('heading').textContent='钳尖指令 '+(last?.command_deg||0)+'°　'+(lane?'绿':'橙')+'件偏航 '+(obj==null?'—':obj.toFixed(2)+'°');
+  }
 }
 function stop(){epoch++;playing=false;$('replay').textContent='回放'}
 async function animate(from){
@@ -60,10 +73,24 @@ async function animate(from){
 }
 function describe(){
   const e=inputs.at(-1), a=e?.audit;
-  const lane=run.lane??e?.lane??0, dest=info.plan.targets[lane], color=lane?'绿环':'橙环';
+  const lane=run.lane??e?.lane??0, dest=info.arc36?'目标区':info.plan.targets[lane];
+  const color=(lane?'绿':'橙')+(info.arc36?'件':'环');
   $('headline').textContent=color+' → '+dest+' 柱';
   $('across').textContent='移至 '+dest;
   $('pair').hidden=!info.pair;
+  $('arcPanel').hidden=!info.arc36;
+  $('above').textContent=info.arc36?'移至橙件上方':'移至绿环上方';
+  if(info.arc36){
+    document.title='C7 · 左臂双弧件';
+    $('headline').textContent='双弧件 · '+color;
+    $('pick').textContent=lane?'定位':'下降定位';
+    $('finish').textContent=lane?'验绿件':'总验收';
+    $('guide').textContent=lane?'定位、夹取、提起，点「绿件 −4°」。移至目标区后点「回正」，再下降、释放、撤离并验绿件。基准组可省略转向和回正。':
+      '移至橙件上方，下降定位、夹取、提起。点击补偿后移至目标区，下降、释放、撤离并总验收。';
+    $('round').textContent=run.assessment?.rings?.map((r,i)=>
+      (i?'绿件':'橙件')+' '+r.error_mm.toFixed(2)+' mm / '+r.yaw_deg.toFixed(2)+'°').join('　')||
+      (lane?'第一步 · 绿件':'绿件已通过 · 第二步 · 橙件')+'　落点 ≤ 3 mm　偏航 ≤ 5°';
+  }
   if(info.pair){
     const posts=info.plan.targets;
     $('orange').value=posts[0];$('green').value=posts[1];
@@ -92,7 +119,7 @@ async function send(action,delta,goal,posts){
   busy=true;stop();lock();status('busy',action==='start'?'正在载入工位…':'正在检查轨迹并计算接触…');
   try{
     const r=await fetch('/xyz/action',{method:'POST',headers:{...header,'Content-Type':'application/json'},
-      body:JSON.stringify({action,delta,goal,posts,token:run?.token,revision:run?.revision})});
+      body:JSON.stringify({action,delta,goal,posts,task,token:run?.token,revision:run?.revision})});
     if(!r.ok)throw Error('会话失效，请重置');
     const data=await r.json();
     if(data.rejected){held=null;status('rejected','已拒绝 · '+data.rejected);return}
@@ -115,7 +142,9 @@ async function send(action,delta,goal,posts){
   }catch(e){held=null;run=null;frames=[];archive=false;status('error',e.message)}
   finally{busy=false;lock()}
 }
-for(const k of [...route,'above'])$(k).onclick=()=>info.pair?send('go',undefined,k):send('move',targets[k].map((v,i)=>v-run.tip[i]));
+for(const k of [...route,'above'])$(k).onclick=()=>(info.pair||info.arc36)?send('go',undefined,k):send('move',targets[k].map((v,i)=>v-run.tip[i]));
+for(const [id,degrees] of [['negative',-2],['positive',2],['correct',8],['greenTurn',-4]])$(id).onclick=()=>send('yaw',degrees);
+$('zero').onclick=()=>send('yaw',-inputs.at(-1).command_deg);
 for(const k of ['open','close','finish'])$(k).onclick=()=>send(k);
 $('reset').onclick=()=>send('start',undefined,undefined,info?.pair?info.plan.targets:undefined);
 $('assign').onclick=()=>send('start',undefined,undefined,$('orange').value+$('green').value);

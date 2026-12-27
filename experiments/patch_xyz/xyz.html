@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XYZ 自主套环 · C7</title>
+<title>XYZ 自主操作 · C7</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#edf2f4;color:#182f3f;font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif}
 header{background:#102b3b;color:white}nav,main{max-width:1480px;margin:auto;padding:16px 3vw}
@@ -29,7 +29,7 @@ small,p{color:#526d7f;font-size:13px;margin:7px 0}#seek,#archive{flex:1}
 hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 @media(max-width:940px){main{grid-template-columns:1fr}#stage{height:42vh}nav span{display:none}}
 </style>
-<header><nav><a href="/">‹ 训练中心</a>　/　XYZ 自主套环<span>C7　·　左臂　/　MuJoCo　·　1 ms　本机仿真</span></nav></header>
+<header><nav><a href="/">‹ 训练中心</a>　/　XYZ 自主操作<span>C7　·　左臂　/　MuJoCo　·　1 ms　本机仿真</span></nav></header>
 <main><article>
 <div class="row pad"><button id="whole">全机</button><button id="iso">工作台</button><button id="near">钳尖</button><button id="side">侧视</button><button id="topView">俯视</button><small class="end">拖动旋转 · 滚轮缩放</small></div>
 <div id="stage"><canvas id="view"></canvas><div id="labels"></div><div id="hotspot" hidden></div></div>
@@ -38,15 +38,19 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 <div class="row"><button id="replay" disabled>回放</button><input id="seek" type="range" min="0" max="0" aria-label="回放进度" disabled><button id="export" disabled>导出 JSON</button></div>
 <div class="row" style="margin-top:12px"><select id="archive" aria-label="本机操作历史"></select><button id="load" disabled>查看记录</button></div>
 <p>回放读取显示帧。重置保存已执行的片段，中止与回放不计分。</p></div></article>
-<aside><div class="row"><h1 id="headline">XYZ 自主套环</h1><button class="end" id="reset" disabled>重置</button></div>
+<aside><div class="row"><h1 id="headline">XYZ 自主操作</h1><button class="end" id="reset" disabled>重置</button></div>
 <div id="pair" hidden>
 <div class="row" style="margin-top:12px">
 <label>橙环 <select id="orange"><option>A</option><option selected>B</option><option>C</option><option>D</option></select></label>
 <label>绿环 <select id="green"><option>A</option><option>B</option><option>C</option><option selected>D</option></select></label>
 <button id="assign" class="end">换柱开局</button>
 </div>
-<p id="round"></p>
 </div>
+<p id="round"></p>
+<div id="arcPanel" hidden>
+<div class="row"><button id="negative">−2°</button><button id="positive">+2°</button>
+<button id="greenTurn">绿件 −4°</button><button id="correct">补偿 +8°</button><button id="zero">回正</button></div>
+<div id="heading"></div></div>
 <div id="status" role="status">正在载入模型与接近路径…</div>
 <div class="bar" style="border-radius:8px"><span>末点 mm</span><span id="coords">X / Y / Z</span></div>
 <h2>推荐目标 · 分步计算</h2>

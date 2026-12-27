@@ -44,8 +44,11 @@ class Cartesian:
     def solve_path(self,seed,displacement):
         return fit(self.left,seed,displacement)
 
+    def make_lab(self):
+        return Lab('C7-BA01')
+
     def __init__(self):
-        self.lab=l=Lab('C7-BA01')
+        self.lab=l=self.make_lab()
         p=l.plan
         self.study=s=self.study_type()
         ports=np.array(p['ports'])
@@ -92,6 +95,9 @@ class Cartesian:
         tip=self.left.pose(q[None,:11])[0][0]
         return (self.inv[:3,:3]@tip+self.inv[:3,3])*1000
 
+    def desired_rotation(self,action,delta,count):
+        return self.orientation
+
     def path(self,action,delta):
         start=self.q
         if action=='move':
@@ -108,6 +114,9 @@ class Cartesian:
                 raise Rejected(f'定位误差 {mm:.3f} mm，姿态误差 {deg:.3f}°')
             dt=.06
             label='transfer' if self.closed else 'approach'
+        elif action=='yaw':
+            path,dt,mm,deg=self.turn_path(delta)
+            label='transfer'
         else:
             path=np.tile(start,(2,1))
             mm=deg=0.
@@ -117,7 +126,8 @@ class Cartesian:
             raise Rejected('左臂或腕部达到限位')
         audit=validate(self.study,(self.left,self.right),self.ports,self.board,[(self.lane,label,dt,path)])
         R=self.left.pose(path[:,:11])[1]
-        angle=float(np.rad2deg(Rotation.from_matrix(R@self.orientation.T).magnitude()).max())
+        goal=self.desired_rotation(action,delta,len(path))
+        angle=float(np.rad2deg(Rotation.from_matrix(R@np.swapaxes(goal,-1,-2)).magnitude()).max())
         if angle>1:
             raise Rejected('累计姿态偏差超过 1°')
         speed=float(np.max(abs(np.diff(path[:,:6],axis=0))/(dt*self.left.speed)))
@@ -127,9 +137,14 @@ class Cartesian:
                      min_margin_deg=margin,arm_speed_ratio=speed)
         return path,dt,audit
 
+    def open_moves(self,path,dt):
+        return [(1,.015,.2),(1,.005,.1),(1,.005,.2)]
+
     def attempt(self,action,delta=None):
         lane=self.lane
-        if (self.done or self.revision>=120 or action not in ('move','open','close','finish')
+        if (self.done or self.revision>=120 or
+                action not in ('move','open','close','finish') and
+                not (action=='yaw' and self.closed and hasattr(self,'turn_path'))
                 or (action=='close' and self.state!='approach')
                 or (action=='open' and not self.closed)
                 or (action=='finish' and self.state!='released')):
@@ -142,7 +157,7 @@ class Cartesian:
             c=float(l.m.actuator_ctrlrange[0,1])
             moves=[(1,c,.5),(1,c,.2)]
         elif action=='open':
-            moves=[(1,.015,.2),(1,.005,.1),(1,.005,.2)]
+            moves=self.open_moves(path,dt)
         elif action=='finish':
             moves=[(1,l.ctrl,1.)]
         else:
@@ -150,7 +165,7 @@ class Cartesian:
         t0=l.ms
         frames=[]
         j=0
-        phase='transfer' if self.closed and action=='move' else action
+        phase='transfer' if self.closed and action in ('move','yaw') else action
         for i,c,duration in moves:
             for _ in motion_steps(l.m,l.d,poses[j][1],poses[i][1],l.ctrl,c,duration,
                                   (poses[j][2],poses[i][2])):
