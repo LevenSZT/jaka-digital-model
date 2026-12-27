@@ -116,7 +116,7 @@ class Cartesian:
             label='transfer' if self.closed else 'approach'
         elif action=='yaw':
             path,dt,mm,deg=self.turn_path(delta)
-            label='transfer'
+            label='transfer' if self.closed else 'approach'
         else:
             path=np.tile(start,(2,1))
             mm=deg=0.
@@ -140,11 +140,14 @@ class Cartesian:
     def open_moves(self,path,dt):
         return [(1,.015,.2),(1,.005,.1),(1,.005,.2)]
 
+    def can_yaw(self,delta):
+        return self.closed and hasattr(self,'turn_path')
+
     def attempt(self,action,delta=None):
         lane=self.lane
         if (self.done or self.revision>=120 or
                 action not in ('move','open','close','finish') and
-                not (action=='yaw' and self.closed and hasattr(self,'turn_path'))
+                not (action=='yaw' and self.can_yaw(delta))
                 or (action=='close' and self.state!='approach')
                 or (action=='open' and not self.closed)
                 or (action=='finish' and self.state!='released')):

@@ -50,7 +50,11 @@ def dispatch(root, sessions, msg, factory=Cartesian):
         sessions.move_to_end(token)
         try:
             before=len(c.inputs)
-            if cmd=='go' and hasattr(c,'waypoint'):
+            if c.scene.get('servo37'):
+                if cmd!='advance':
+                    raise Rejected('此工位只接受策略单步指令')
+                frames=c.advance()
+            elif cmd=='go' and hasattr(c,'waypoint'):
                 frames=c.waypoint(msg.get('goal'))
             else:
                 frames=c.attempt(cmd,msg.get('delta') if cmd in ('move','yaw') else None)
@@ -95,6 +99,10 @@ class Station(Operator):
                 links=links.replace('</section>','<p><a id="arc36" href="/xyz?task=arc" '
                     'style="color:white;font-size:20px;font-weight:bold">左臂双弧件 · XYZ 与偏航　→</a>'
                     '　绿件先行 · 落点与方向验收</p></section>')
+            if getattr(self,'servo_link',False):
+                links=links.replace('</section>','<p><a id="servo37" href="/xyz?task=servo" '
+                    'style="color:white;font-size:20px;font-weight:bold">双弧件闭环对照实验　→</a>'
+                    '　固定角度 / 状态反馈 · 可复现随机工况</p></section>')
             html=html.replace('<main>','<main>'+links).replace("types={ring:", "types={xyz:'自主套环',ring:")
             html=html.replace('<option value="ring">','<option value="xyz">自主套环</option><option value="ring">')
             if getattr(self,'arc_link',False):

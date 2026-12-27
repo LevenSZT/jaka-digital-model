@@ -3,7 +3,22 @@ const $=id=>document.getElementById(id);
 const route=['pick','up','across','drop','retreat'],keys=['x','y','z'];
 let view,run,info,frames=[],inputs=[],targets,busy=false,epoch=0,playing=false,archive=false;
 let held=null;
-const task=new URLSearchParams(location.search).get('task')==='arc'?'arc':'rings';
+const requested=new URLSearchParams(location.search).get('task');
+const task=['arc','servo'].includes(requested)?requested:'rings';
+let auto=false;
+const phases={above:'移至上方',pick:'定位',close:'夹取',up:'提起',turn:'转向',across:'横移',
+  align:'偏航修正',drop:'下降',open:'释放',retreat:'撤离',reset_yaw:'空钳回正',finish:'验收'};
+function showFeedback(frame){
+  const last=inputs.findLast(e=>e.ms<=frame.ms && e.feedback);
+  const event=last?.feedback.at(-1);
+  if(!event){$('feedback').textContent='接近工位 · 等待首条指令';return}
+  const obs=event.observation, v=event.output;
+  const correction=Array.isArray(v)?'ΔXY '+v.map(n=>n.toFixed(2)).join(' / ')+' mm':
+    (v!=null?'Δ偏航 '+v.toFixed(1)+'°':'');
+  const measured=frame.orientation?.yaw_deg[obs.lane];
+  $('feedback').textContent=(obs.lane?'绿':'橙')+'件 · '+phases[event.stage]+'　'+correction+
+    '　动作前偏航 '+obs.yaw.toFixed(2)+'°　当前偏航 '+(measured==null?'—':measured.toFixed(2)+'°');
+}
 const header={'X-Lab':'desktop'};
 function status(state,text){$('status').dataset.state=state;$('status').textContent=text}
 function lock(){
@@ -32,6 +47,11 @@ function lock(){
   $('seek').disabled=$('replay').disabled=!review;
   $('export').disabled=busy || !frames.length;
   $('load').disabled=$('archive').disabled=busy || !$('archive').value || (live && run.revision>0);
+  $('policy').disabled=$('seed').disabled=busy || auto;
+  $('advance').disabled=$('autoRun').disabled=!live || auto || !info?.servo37;
+  $('pauseRun').disabled=!auto;
+  if(!busy)$('pauseRun').textContent='暂停';
+  $('reset').disabled=busy || auto;
 }
 async function get(path){
   const r=await fetch('/xyz/history'+path,{headers:header,cache:'no-store'});
@@ -50,6 +70,7 @@ function show(i){
   $('seek').value=i;
   $('time').textContent=(f.ms/1000).toFixed(3)+' s';
   const lane=f.lane??0;
+  if(info?.servo37)showFeedback(f);
   $('contact').textContent=(info?.pair?(lane?'绿环 · ':'橙环 · '):'')+'接触钳瓣 '+f.contacts[lane]+' / 2';
   $('lift').textContent='最大提升 '+f.lift[lane].toFixed(2)+' mm';
   if(info?.arc36){
@@ -78,7 +99,14 @@ function describe(){
   $('headline').textContent=color+' → '+dest+' 柱';
   $('across').textContent='移至 '+dest;
   $('pair').hidden=!info.pair;
-  $('arcPanel').hidden=!info.arc36;
+  $('arcPanel').hidden=!info.arc36 || !!info.servo37;
+  $('manualPanel').hidden=!!info.servo37;
+  $('servoPanel').hidden=task!=='servo' && !info.servo37;
+  if(info.servo37){
+    const c=info.case;
+    $('trialInfo').textContent=(archive?'回放':'本局')+' · '+(info.policy==='servo'?'状态反馈':'固定角度')+
+      ' · '+(c.seed??'标称')+' · 摩擦 '+c.mu.toFixed(3);
+  }else $('trialInfo').textContent=$('feedback').textContent='';
   $('above').textContent=info.arc36?'移至橙件上方':'移至绿环上方';
   if(info.arc36){
     document.title='C7 · 左臂双弧件';
@@ -108,18 +136,24 @@ function describe(){
   $('coords').textContent=(run.tip||e?.tip_mm||[]).map(x=>x.toFixed(2)).join('  ');
   const r=run.assessment;
   if(r){
-    const text=(r.passed?'通过':'未通过')+' · '+r.count+'/'+r.total+' 项 · 偏差 '+r.error_mm.toFixed(3)+' mm';
+    const early=info.servo37 && !r.first;
+    if(early)$('round').textContent='绿件 '+r.rings[1].error_mm.toFixed(2)+' mm / '+r.rings[1].yaw_deg.toFixed(2)+'° · 橙件未执行';
+    const text=early?'绿件未通过 · 本轮提前结束':
+      (r.passed?'通过':'未通过')+' · '+r.count+'/'+r.total+' 项 · 偏差 '+r.error_mm.toFixed(3)+' mm';
     status(archive?'archive':r.passed?'done':'failed',(archive?'回放 · ':'')+text);
-    if(!r.passed)$('check').textContent+=' · 未通过 '+Object.keys(r.checks).filter(k=>!r.checks[k]).join(' / ');
+    if(!r.passed)$('check').textContent+=' · 未通过 '+Object.keys(r.checks).filter(k=>!r.checks[k] && (!early || k.startsWith('2_'))).join(' / ');
   }else if(archive)status('archive','只读回放 · 中止片段 · 未计分');
+  else if(info.servo37)status(run.state,color+' · '+(auto?'连续计算中':'等待下一步')+' · 已执行 '+inputs.length+' 条指令');
   else status(run.state,({approach:'请定位至'+color+'后夹取',holding:'提起 → 移至 '+dest+' → 下降 → 释放',released:'已释放 · 撤离后点击验收'})[run.state]);
 }
 async function send(action,delta,goal,posts){
   if(busy)return;
+  if(task==='servo' && action==='start' && !$('seed').reportValidity())return;
+  const options=task==='servo'?{policy:$('policy').value,seed:$('seed').valueAsNumber}:{};
   busy=true;stop();lock();status('busy',action==='start'?'正在载入工位…':'正在检查轨迹并计算接触…');
   try{
     const r=await fetch('/xyz/action',{method:'POST',headers:{...header,'Content-Type':'application/json'},
-      body:JSON.stringify({action,delta,goal,posts,task,token:run?.token,revision:run?.revision})});
+      body:JSON.stringify({action,delta,goal,posts,task,...options,token:run?.token,revision:run?.revision})});
     if(!r.ok)throw Error('会话失效，请重置');
     const data=await r.json();
     if(data.rejected){held=null;status('rejected','已拒绝 · '+data.rejected);return}
@@ -139,9 +173,23 @@ async function send(action,delta,goal,posts){
     show(frames.length-1);
     if(action==='start'||data.assessment)await refresh();
     describe();
+    return true;
   }catch(e){held=null;run=null;frames=[];archive=false;status('error',e.message)}
   finally{busy=false;lock()}
 }
+$('advance').onclick=()=>send('advance');
+$('autoRun').onclick=async()=>{
+  auto=true;
+  try{
+    while(auto && run && run.state!=='done' && !archive){
+      if(!await send('advance'))break;
+    }
+  }finally{
+    auto=false;lock();
+    if(run && run.state!=='done' && $('status').dataset.state!=='rejected')describe();
+  }
+};
+$('pauseRun').onclick=()=>{auto=false;$('pauseRun').disabled=true;$('pauseRun').textContent='本步后暂停'};
 for(const k of [...route,'above'])$(k).onclick=()=>(info.pair||info.arc36)?send('go',undefined,k):send('move',targets[k].map((v,i)=>v-run.tip[i]));
 for(const [id,degrees] of [['negative',-2],['positive',2],['correct',8],['greenTurn',-4]])$(id).onclick=()=>send('yaw',degrees);
 $('zero').onclick=()=>send('yaw',-inputs.at(-1).command_deg);
@@ -181,6 +229,7 @@ for(const sign of [1,-1])keys.forEach((k,i)=>{
   $('jog').append(b);
 });
 document.addEventListener('keydown',e=>{
+  if(info?.servo37)return;
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||['INPUT','SELECT'].includes(e.target.tagName))return;
   const id=({ArrowRight:'xPlus',ArrowLeft:'xMinus',ArrowUp:'yPlus',ArrowDown:'yMinus',PageUp:'zPlus',PageDown:'zMinus'})[e.code];
   if(id){e.preventDefault();hold($(id),e.code)}

@@ -9,8 +9,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const recovery = process.argv[2]==='recoverycheck';
 const backup = process.argv[2]==='backupcheck' || recovery;
-if (!['livecheck','faultcheck','backupcheck','recoverycheck','trainingcheck','operatorcheck','xyzcheck','paircheck','arccheck'].includes(process.argv[2]) || !process.argv[3]) {
-  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck|trainingcheck|operatorcheck|xyzcheck|paircheck|arccheck <station-output-directory>');
+if (!['livecheck','faultcheck','backupcheck','recoverycheck','trainingcheck','operatorcheck','xyzcheck','paircheck','arccheck','servocheck'].includes(process.argv[2]) || !process.argv[3]) {
+  throw Error('Usage: node browser.mjs livecheck|faultcheck|backupcheck|recoverycheck|trainingcheck|operatorcheck|xyzcheck|paircheck|arccheck|servocheck <station-output-directory>');
 }
 const out=path.resolve(process.argv[3]);
 const url=new URL((await readFile(path.join(out,'lab_url.txt'),'utf8')).trim());
@@ -83,7 +83,10 @@ try {
     if(status?.includes('中止')) throw Error(status);
     return status?.includes('已完成 · '+key)
   },key);
-  if(process.argv[2]==='arccheck'){
+  if(process.argv[2]==='servocheck'){
+    const {check} = await import('../patch_servo/check37.mjs');
+    await check({evaluate,until,shot,click,sel,ui,temp,capture});
+  }else if(process.argv[2]==='arccheck'){
     const {check} = await import('../patch_arc/check36.mjs');
     await check({evaluate,until,shot,click,sel,ui,temp,capture});
   }else if(process.argv[2]==='paircheck'){

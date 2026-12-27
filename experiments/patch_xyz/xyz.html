@@ -22,6 +22,12 @@ input{border:1px solid #ccdbdf;width:100%;padding:7px;accent-color:#08786e}
 small,p{color:#526d7f;font-size:13px;margin:7px 0}#seek,#archive{flex:1}
 #apply,#close,#open,#finish{flex:1;color:white;background:#08766e;font-weight:bold}
 #advance{background:#214d69;color:white;width:100%;margin-top:8px}
+#servoPanel{border-bottom:1px solid #e0e8eb;padding:12px 0}
+#servoPanel input{width:106px}
+#servoPanel .row{justify-content:space-between}
+#feedback{background:#eef5f9;border-radius:10px;padding:12px;line-height:1.8}
+#autoRun{background:#08766e;color:white;flex:1}
+#pauseRun{background:#ffedda;color:#773510}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
 .bar{background:#163549;color:white;padding:12px 18px;justify-content:space-between;font-variant-numeric:tabular-nums}
 #coords{font:15px monospace;color:#92e8db}#check{font-size:14px;font-variant-numeric:tabular-nums;line-height:1.8}
@@ -46,6 +52,15 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 <button id="assign" class="end">换柱开局</button>
 </div>
 </div>
+<section id="servoPanel" hidden>
+<div class="row"><label>策略 <select id="policy"><option value="servo">闭环反馈</option><option value="fixed">固定角度</option></select></label>
+<label>种子 <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="标称" value="2"></label></div>
+<p>改动后点重置。相同种子复现相同工况，留空使用标称场景。</p>
+<div id="trialInfo"></div>
+<button id="advance">计算下一步</button>
+<div class="row" style="margin:8px 0"><button id="autoRun">连续计算</button><button id="pauseRun">暂停</button></div>
+<div id="feedback"></div>
+</section>
 <p id="round"></p>
 <div id="arcPanel" hidden>
 <div class="row"><button id="negative">−2°</button><button id="positive">+2°</button>
@@ -53,6 +68,7 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 <div id="heading"></div></div>
 <div id="status" role="status">正在载入模型与接近路径…</div>
 <div class="bar" style="border-radius:8px"><span>末点 mm</span><span id="coords">X / Y / Z</span></div>
+<div id="manualPanel">
 <h2>推荐目标 · 分步计算</h2>
 <button id="above" hidden style="background:#13655f;color:white;width:100%;margin-bottom:8px">移至绿环上方</button>
 <div id="route" class="row"><button id="pick">定位</button><button id="up">提起</button><button id="across">移至 B</button><button id="drop">下降</button><button id="retreat">撤离</button></div>
@@ -63,5 +79,6 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 <h2>自定义位移 · mm</h2>
 <div class="row"><div class="grid" style="flex:3"><label>ΔX<input type="number" id="x" value="0" step="0.1"></label><label>ΔY<input type="number" id="y" value="0" step="0.1"></label><label>ΔZ<input type="number" id="z" value="0" step="0.1"></label></div><button style="align-self:end" id="apply">执行</button></div>
 <p id="hint">方向键控制 X/Y，PageUp 和 PageDown 控制 Z。每步先试算，未通过时保留上一姿态。</p>
+</div>
 <hr><b>最近一次指令</b><div id="check">等待输入</div>
 </aside></main><script type="module" src="/xyz.js"></script></html>
