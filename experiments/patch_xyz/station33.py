@@ -16,7 +16,7 @@ from training import score, save
 from archive32 import persist, recent, playback
 
 
-def dispatch(root, sessions, msg):
+def dispatch(root, sessions, msg, factory=Cartesian):
     if not isinstance(msg,dict) or type(msg.get('action')) is not str:
         raise ValueError('Invalid request')
     cmd=msg['action']
@@ -31,7 +31,7 @@ def dispatch(root, sessions, msg):
     folder.mkdir(exist_ok=True)
     extra={}
     if cmd=='start':
-        new=Cartesian()
+        new=factory()
         if c:
             if not c.done and c.revision:
                 persist(folder,c)
@@ -66,6 +66,8 @@ def dispatch(root, sessions, msg):
 
 
 class Station(Operator):
+    factory=Cartesian
+
     def do_GET(self):
         if not self.valid():
             return self.send_error(403)
@@ -107,7 +109,7 @@ class Station(Operator):
             with self.lab_lock:
                 if not hasattr(self.server,'cartesian'):
                     self.server.cartesian=OrderedDict()
-                data=dispatch(self.server.root,self.server.cartesian,msg)
+                data=dispatch(self.server.root,self.server.cartesian,msg,self.factory)
         except (ValueError,LookupError,TypeError):
             return self.send_error(409)
         self.send(data)

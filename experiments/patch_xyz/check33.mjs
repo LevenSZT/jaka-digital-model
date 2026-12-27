@@ -19,9 +19,25 @@ export async function check({evaluate,until,shot,click,sel,ui,temp}){
   await until(()=>evaluate("!!document.getElementById('xyz')"),'portal');
   await click('xyz');await ready('approach');await shot('initial');
   const start=await read('coords');
+  const balanced=await evaluate("document.getElementById('hint').textContent.includes('腕部')");
   await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{code:'ArrowRight'}))");
+  if(balanced){
+    await until(async()=>parseFloat(await read('coords'))-parseFloat(start)>1.5,'hold');
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keyup',{code:'ArrowRight'}))");
+  }
   await ready('approach');
   assert.notEqual(start,await read('coords'));
+  if(balanced){
+    const last=await read('coords');
+    await delay(800);
+    assert.equal(await read('coords'),last);
+    assert.match(await read('check'),/间隙下界/);
+    await shot('hold');
+    await evaluate("document.getElementById('yPlus').dispatchEvent(new PointerEvent('pointerdown',{isPrimary:true,pointerId:42,button:0}))");
+    await evaluate("window.dispatchEvent(new PointerEvent('pointerup',{pointerId:42}))");
+    await ready('approach');
+    assert.notEqual(await read('coords'),last);
+  }
   await click('reset');await ready('approach');
   assert.equal(start,await read('coords'));
   await click('pick');await ready('approach');
@@ -40,6 +56,7 @@ export async function check({evaluate,until,shot,click,sel,ui,temp}){
   await until(()=>access(file).then(()=>true,()=>false),'download');
   const r=JSON.parse(await readFile(file,'utf8'));
   assert.ok(r.assessment.passed && r.inputs.length===8);
+  if(balanced)assert.ok(r.inputs.every(s=>s.audit.min_margin_deg>=2-1e-8 && s.audit.gap_bound));
   assert.ok(r.frames.every((f,i)=>!i || r.frames[i-1].ms<f.ms));
   assert.equal(r.frames.at(-1).ms,r.assessment.time_ms);
   await click('load');await ready('archive');

@@ -49,6 +49,6 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 <div class="grid" id="jog" style="margin-top:9px"></div>
 <h2>自定义位移 · mm</h2>
 <div class="row"><div class="grid" style="flex:3"><label>ΔX<input type="number" id="x" value="0" step="0.1"></label><label>ΔY<input type="number" id="y" value="0" step="0.1"></label><label>ΔZ<input type="number" id="z" value="0" step="0.1"></label></div><button style="align-self:end" id="apply">执行</button></div>
-<p>方向键控制 X/Y，PageUp 和 PageDown 控制 Z。每步先试算，未通过时保留上一姿态。</p>
+<p id="hint">方向键控制 X/Y，PageUp 和 PageDown 控制 Z。每步先试算，未通过时保留上一姿态。</p>
 <hr><b>最近一次指令</b><div id="check">等待输入</div>
 </aside></main><script type="module" src="/xyz.js"></script></html>

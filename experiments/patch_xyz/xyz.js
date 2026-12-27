@@ -2,6 +2,7 @@ import {viewer} from './lab_view.js';
 const $=id=>document.getElementById(id);
 const route=['pick','up','across','drop','retreat'],keys=['x','y','z'];
 let view,run,info,frames=[],inputs=[],targets,busy=false,epoch=0,playing=false,archive=false;
+let held=null;
 const header={'X-Lab':'desktop'};
 function status(state,text){$('status').dataset.state=state;$('status').textContent=text}
 function lock(){
@@ -50,7 +51,8 @@ async function animate(from){
 }
 function describe(){
   const e=inputs.at(-1), a=e?.audit;
-  $('check').textContent=a?'RCM 最大误差 '+a.max_rcm_mm.toFixed(3)+' mm · 双臂最小间隙 '+a.gap_mm.toFixed(2)+' mm · 最小奇异值比 '+a.min_ratio.toFixed(4)+' · '+a.samples+' 个几何采样':'等待输入';
+  $('check').textContent=a?'RCM 最大误差 '+a.max_rcm_mm.toFixed(3)+' mm · '+(a.gap_bound?'双臂间隙下界 ':'双臂最小间隙 ')+a.gap_mm.toFixed(2)+' mm · 最小奇异值比 '+a.min_ratio.toFixed(4)+' · '+a.samples+' 个几何采样':'等待输入';
+  if(a?.gap_bound)$('check').textContent+=' · 左侧关节余量 '+a.min_margin_deg.toFixed(2)+'°';
   if(a && a.min_margin_deg<.01)$('check').textContent+=' · 注意，存在关节贴近限位';
   $('coords').textContent=(run.tip||e?.tip_mm||[]).map(x=>x.toFixed(2)).join('  ');
   const r=run.assessment;
@@ -69,10 +71,11 @@ async function send(action,delta){
       body:JSON.stringify({action,delta,token:run?.token,revision:run?.revision})});
     if(!r.ok)throw Error('会话失效，请重置');
     const data=await r.json();
-    if(data.rejected){status('rejected','已拒绝 · '+data.rejected);return}
+    if(data.rejected){held=null;status('rejected','已拒绝 · '+data.rejected);return}
     run=data;
     if(action==='start'){
       archive=false;info=data.scene;targets=data.targets;inputs=[];frames=data.frames.slice();
+      if(info.approach)$('hint').textContent='按住方向键或点动按钮连续走最多 5 步，PageUp / PageDown 控制 Z。松开后当前一步仍会完成。腕部预留 2°。';
       await view.prepare(info);show(frames.length-1);
     }else{
       inputs.push(data.entry);
@@ -84,23 +87,44 @@ async function send(action,delta){
     show(frames.length-1);
     if(action==='start'||data.assessment)await refresh();
     describe();
-  }catch(e){run=null;frames=[];archive=false;status('error',e.message)}
+  }catch(e){held=null;run=null;frames=[];archive=false;status('error',e.message)}
   finally{busy=false;lock()}
 }
 for(const k of route)$(k).onclick=()=>send('move',targets[k].map((v,i)=>v-run.tip[i]));
 for(const k of ['open','close','finish'])$(k).onclick=()=>send(k);
 $('reset').onclick=()=>send('start');
 $('apply').onclick=()=>send('move',keys.map(k=>$(k).valueAsNumber));
+async function hold(button,source){
+  if(held||busy||button.disabled)return;
+  const input=held={source};
+  let remaining=5;
+  do{
+    await button.jog();
+    if(!info?.approach || held!==input || button.disabled || --remaining===0)break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }while(held===input && !busy && !button.disabled && !document.hidden);
+  if(held===input)held=null;
+}
+function release(){held=null}
+for(const event of ['blur','pointerup','pointercancel','pagehide'])window.addEventListener(event,release);
+window.addEventListener('pointermove',e=>{if(held?.source===e.pointerId && !(e.buttons&1))release()});
+document.addEventListener('visibilitychange',release);
+document.addEventListener('keyup',e=>{if(held?.source===e.code)release()});
 for(const sign of [1,-1])keys.forEach((k,i)=>{
   const b=document.createElement('button');
   b.id=k+(sign>0?'Plus':'Minus');b.textContent=k.toUpperCase()+(sign>0?' +':' −');
-  b.onclick=()=>send('move',keys.map((_,j)=>j===i?sign*Number($('step').value):0));
+  b.jog=()=>send('move',keys.map((_,j)=>j===i?sign*Number($('step').value):0));
+  b.onpointerdown=e=>{if(e.button===0 && e.isPrimary){
+    if(b.hasPointerCapture(e.pointerId)||e.isTrusted)b.setPointerCapture(e.pointerId);
+    hold(b,e.pointerId);
+  }};
+  b.onclick=e=>{if(!e.detail)b.jog()};
   $('jog').append(b);
 });
 document.addEventListener('keydown',e=>{
   if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||['INPUT','SELECT'].includes(e.target.tagName))return;
   const id=({ArrowRight:'xPlus',ArrowLeft:'xMinus',ArrowUp:'yPlus',ArrowDown:'yMinus',PageUp:'zPlus',PageDown:'zMinus'})[e.code];
-  if(id){e.preventDefault();$(id).click()}
+  if(id){e.preventDefault();hold($(id),e.code)}
 });
 $('load').onclick=async()=>{
   stop();busy=true;lock();status('busy','正在读取历史记录…');

@@ -32,10 +32,18 @@ def clone(src):
 
 
 class Cartesian:
+    study_type=PortStudy
+
+    def prepare_approach(self):
+        pass
+
+    def solve_path(self,seed,displacement):
+        return fit(self.left,seed,displacement)
+
     def __init__(self):
         self.lab=l=Lab('C7-BA01')
         p=l.plan
-        self.study=s=PortStudy()
+        self.study=s=self.study_type()
         ports=np.array(p['ports'])
         if any(abs(norm(s.local(pt))-1)>1e-6 for pt in ports):
             raise Rejected('RCM 不在椭球表面')
@@ -50,6 +58,7 @@ class Cartesian:
         self.right=Chain(s,'right',root[11:],ports[1])
         self.scene=dict(plan={k:v for k,v in p.items() if k not in ('steps','trace_hash','root')},
                         targets=l.targets.tolist(),root=p['root'],key=l.key)
+        self.prepare_approach()
         self.display=[l.frame(0,'start')]
         while l.timeline[l.index][1]!='grasp_pose':
             self.display.extend(l.step())
@@ -90,7 +99,7 @@ class Cartesian:
             u=np.linspace(0,1,count+1)
             w=u*u*(3-2*u)
             path=np.tile(start,(count+1,1))
-            path[:,:11],mm,deg=fit(self.left,path[:,:11],w[:,None]*(self.H[:3,:3]@v)*.001)
+            path[:,:11],mm,deg=self.solve_path(path[:,:11],w[:,None]*(self.H[:3,:3]@v)*.001)
             if mm>.15 or deg>.3:
                 raise Rejected(f'定位误差 {mm:.3f} mm，姿态误差 {deg:.3f}°')
             dt=.06

@@ -10,9 +10,9 @@ CASES = dict(reference=(35,0,0),lower=(30,0,0),raise40=(40,0,0),
              offset=(35,1,0),split=(35,0,5),miss=(35,4,0))
 
 
-def execute(case):
+def execute(case,factory=Cartesian):
     height,bias,bend=CASES[case]
-    c=Cartesian()
+    c=factory()
     log=[]
     def send(name,delta=None):
         t=perf_counter()
@@ -38,8 +38,8 @@ def execute(case):
                 ports=c.ports.tolist(),steps=log,rejection=failure,result=c.result)
 
 
-def negatives():
-    c=Cartesian()
+def negatives(factory=Cartesian):
+    c=factory()
     records=[]
     def reject(key,name,delta=None):
         before=c.lab
