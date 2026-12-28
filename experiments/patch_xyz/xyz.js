@@ -4,20 +4,40 @@ const route=['pick','up','across','drop','retreat'],keys=['x','y','z'];
 let view,run,info,frames=[],inputs=[],targets,busy=false,epoch=0,playing=false,archive=false;
 let held=null;
 const requested=new URLSearchParams(location.search).get('task');
-const task=['arc','servo'].includes(requested)?requested:'rings';
+const task=['arc','servo','sensor'].includes(requested)?requested:'rings';
+const profiles={clean:'无扰动 · 最新帧',mixed:'常规扰动',stress:'强扰动',burst:'短时中断',outage:'持续中断'};
+const hints={clean:'仅使用当前样本，无附加延迟、噪声和丢帧。',mixed:'位置噪声 σ 0.10 mm · 角度 σ 0.35° · 延迟 8–32 ms · 丢帧 12%',
+  stress:'位置噪声 σ 0.22 mm · 角度 σ 0.80° · 延迟 30–80 ms · 丢帧 30%',
+  burst:'常规扰动下，绿件夹紧后额外中断 35 ms，等待新帧后自动继续。',
+  outage:'绿件夹紧后额外中断 500 ms，等待上限 120 ms。触发保护后请重置。'};
+function hint(){
+  $('channelHint').textContent=hints[$('profile').value];
+  $('filtering').disabled=busy||auto||$('profile').value==='clean';
+}
+$('profile').onchange=hint;
 let auto=false;
 const phases={above:'移至上方',pick:'定位',close:'夹取',up:'提起',turn:'转向',across:'横移',
   align:'偏航修正',drop:'下降',open:'释放',retreat:'撤离',reset_yaw:'空钳回正',finish:'验收'};
 function showFeedback(frame){
-  const last=inputs.findLast(e=>e.ms<=frame.ms && e.feedback);
+  const last=inputs.findLast(e=>e.ms<=frame.ms && (e.feedback||e.wait));
+  $('signal').textContent='';
+  if(last?.wait){
+    $('feedback').textContent='反馈不足 · 保持当前位置';
+    $('signal').textContent='累计等待 '+last.wait.elapsed+' / 120 ms · 物理积分继续';
+    return;
+  }
   const event=last?.feedback.at(-1);
   if(!event){$('feedback').textContent='接近工位 · 等待首条指令';return}
   const obs=event.observation, v=event.output;
+  if(obs.samples){
+    const times=obs.samples.map(x=>x.capture);
+    $('signal').textContent='决策 '+obs.ms+' ms · 最新帧延迟 '+obs.age_ms+' ms · 使用 '+times.length+' 帧';
+  }
   const correction=Array.isArray(v)?'ΔXY '+v.map(n=>n.toFixed(2)).join(' / ')+' mm':
     (v!=null?'Δ偏航 '+v.toFixed(1)+'°':'');
   const measured=frame.orientation?.yaw_deg[obs.lane];
   $('feedback').textContent=(obs.lane?'绿':'橙')+'件 · '+phases[event.stage]+'　'+correction+
-    '　动作前偏航 '+obs.yaw.toFixed(2)+'°　当前偏航 '+(measured==null?'—':measured.toFixed(2)+'°');
+    '　动作前观测 '+obs.yaw.toFixed(2)+'°　仿真真值 '+(measured==null?'—':measured.toFixed(2)+'°');
 }
 const header={'X-Lab':'desktop'};
 function status(state,text){$('status').dataset.state=state;$('status').textContent=text}
@@ -48,6 +68,8 @@ function lock(){
   $('export').disabled=busy || !frames.length;
   $('load').disabled=$('archive').disabled=busy || !$('archive').value || (live && run.revision>0);
   $('policy').disabled=$('seed').disabled=busy || auto;
+  $('profile').disabled=busy||auto;
+  hint();
   $('advance').disabled=$('autoRun').disabled=!live || auto || !info?.servo37;
   $('pauseRun').disabled=!auto;
   if(!busy)$('pauseRun').textContent='暂停';
@@ -101,11 +123,17 @@ function describe(){
   $('pair').hidden=!info.pair;
   $('arcPanel').hidden=!info.arc36 || !!info.servo37;
   $('manualPanel').hidden=!!info.servo37;
-  $('servoPanel').hidden=task!=='servo' && !info.servo37;
+  $('servoPanel').hidden=!['servo','sensor'].includes(task) && !info.servo37;
+  $('channelPanel').hidden=task!=='sensor';
+  $('strategy').hidden=task==='sensor';
   if(info.servo37){
     const c=info.case;
     $('trialInfo').textContent=(archive?'回放':'本局')+' · '+(info.policy==='servo'?'状态反馈':'固定角度')+
       ' · '+(c.seed??'标称')+' · 摩擦 '+c.mu.toFixed(3);
+    if(info.sensor38){
+      $('trialInfo').textContent+=' · '+profiles[info.profile]+(info.width===3?' / 三帧':' / 单帧');
+      document.title='C7 · 传感器与中断恢复';
+    }
   }else $('trialInfo').textContent=$('feedback').textContent='';
   $('above').textContent=info.arc36?'移至橙件上方':'移至绿环上方';
   if(info.arc36){
@@ -148,8 +176,9 @@ function describe(){
 }
 async function send(action,delta,goal,posts){
   if(busy)return;
-  if(task==='servo' && action==='start' && !$('seed').reportValidity())return;
-  const options=task==='servo'?{policy:$('policy').value,seed:$('seed').valueAsNumber}:{};
+  if(['servo','sensor'].includes(task) && action==='start' && !$('seed').reportValidity())return;
+  const options=task==='sensor'?{profile:$('profile').value,filtering:$('filtering').value,seed:$('seed').valueAsNumber}:
+    task==='servo'?{policy:$('policy').value,seed:$('seed').valueAsNumber}:{};
   busy=true;stop();lock();status('busy',action==='start'?'正在载入工位…':'正在检查轨迹并计算接触…');
   try{
     const r=await fetch('/xyz/action',{method:'POST',headers:{...header,'Content-Type':'application/json'},

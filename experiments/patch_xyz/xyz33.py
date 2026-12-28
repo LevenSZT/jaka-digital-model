@@ -31,9 +31,22 @@ def clone(src):
     return obj
 
 
+def validate_trace(trace,time,ms):
+    if not np.isfinite(trace).all() or not np.isfinite(time):
+        raise Rejected('无效积分读数')
+    jaws=trace[:,8:10]
+    if jaws.min()<0:
+        raise Rejected(f'钳瓣低于下限 {np.rad2deg(jaws.min()):.4f}°')
+    if jaws.max()>np.deg2rad(25):
+        raise Rejected(f'钳瓣超过上限 {np.rad2deg(jaws.max()):.4f}°')
+    if abs(time-ms*.001)>1e-7:
+        raise Rejected('积分时钟异常')
+
+
 class Cartesian:
     study_type=PortStudy
     lane=0
+    allow_hold=False
 
     def inside(self,end):
         return not (np.any(end-self.pick < [-68,-32,-12]) or np.any(end-self.pick > [40,80,58]))
@@ -114,6 +127,11 @@ class Cartesian:
                 raise Rejected(f'定位误差 {mm:.3f} mm，姿态误差 {deg:.3f}°')
             dt=.06
             label='transfer' if self.closed else 'approach'
+        elif action=='hold' and self.allow_hold:
+            path=np.tile(start,(2,1))
+            dt=.02
+            mm=deg=0.
+            label='transfer' if self.closed else 'approach'
         elif action=='yaw':
             path,dt,mm,deg=self.turn_path(delta)
             label='transfer' if self.closed else 'approach'
@@ -147,6 +165,7 @@ class Cartesian:
         lane=self.lane
         if (self.done or self.revision>=120 or
                 action not in ('move','open','close','finish') and
+                not (action=='hold' and self.allow_hold) and
                 not (action=='yaw' and self.can_yaw(delta))
                 or (action=='close' and self.state!='approach')
                 or (action=='open' and not self.closed)
@@ -168,7 +187,7 @@ class Cartesian:
         t0=l.ms
         frames=[]
         j=0
-        phase='transfer' if self.closed and action in ('move','yaw') else action
+        phase='transfer' if self.closed and action in ('move','yaw','hold') else action
         for i,c,duration in moves:
             for _ in motion_steps(l.m,l.d,poses[j][1],poses[i][1],l.ctrl,c,duration,
                                   (poses[j][2],poses[i][2])):
@@ -187,9 +206,7 @@ class Cartesian:
         if not frames or frames[-1]['ms']!=l.ms:
             frames.append(l.frame(lane,phase))
         trace=np.asarray(l.trace)
-        if (not np.isfinite(trace).all() or trace[:,8:10].min()<0 or
-                trace[:,8:10].max()>np.deg2rad(25) or abs(l.d.time-l.ms*.001)>1e-7):
-            raise Rejected('钳瓣限位或积分时钟异常')
+        validate_trace(trace,l.d.time,l.ms)
         prev=np.vstack((self.lab.trace[-1],trace))
         if any(norm(np.diff(prev[:,k:k+3],axis=0)).max()>=.001 for k in (0,3)):
             raise Rejected('工件位置不连续')

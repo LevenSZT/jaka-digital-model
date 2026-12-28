@@ -53,13 +53,22 @@ hr{border:0;border-top:1px solid #e0e8eb;margin:15px 0}
 </div>
 </div>
 <section id="servoPanel" hidden>
-<div class="row"><label>策略 <select id="policy"><option value="servo">闭环反馈</option><option value="fixed">固定角度</option></select></label>
+<div id="channelPanel" hidden>
+<div class="row"><label>观测 <select id="profile">
+<option value="burst">短时中断</option><option value="outage">持续中断</option>
+<option value="mixed">常规扰动</option><option value="stress">强扰动</option>
+<option value="clean">无扰动</option></select></label>
+<select aria-label="估计方法" id="filtering"><option value="median">三帧中值</option><option value="latest">最新帧</option></select></div>
+<p id="channelHint"></p>
+</div>
+<div class="row"><label id="strategy">策略 <select id="policy"><option value="servo">闭环反馈</option><option value="fixed">固定角度</option></select></label>
 <label>种子 <input id="seed" type="number" min="0" max="4294967295" step="1" placeholder="标称" value="2"></label></div>
 <p>改动后点重置。相同种子复现相同工况，留空使用标称场景。</p>
 <div id="trialInfo"></div>
 <button id="advance">计算下一步</button>
 <div class="row" style="margin:8px 0"><button id="autoRun">连续计算</button><button id="pauseRun">暂停</button></div>
 <div id="feedback"></div>
+<p id="signal" role="status"></p>
 </section>
 <p id="round"></p>
 <div id="arcPanel" hidden>

@@ -103,6 +103,10 @@ class Station(Operator):
                 links=links.replace('</section>','<p><a id="servo37" href="/xyz?task=servo" '
                     'style="color:white;font-size:20px;font-weight:bold">双弧件闭环对照实验　→</a>'
                     '　固定角度 / 状态反馈 · 可复现随机工况</p></section>')
+            if getattr(self,'sensor_link',False):
+                links=links.replace('</section>','<p><a id="sensor38" href="/xyz?task=sensor" '
+                    'style="color:white;font-size:20px;font-weight:bold">传感器与中断恢复实验　→</a>'
+                    '　噪声 / 延迟 / 丢帧 · 采样与保护</p></section>')
             html=html.replace('<main>','<main>'+links).replace("types={ring:", "types={xyz:'自主套环',ring:")
             html=html.replace('<option value="ring">','<option value="xyz">自主套环</option><option value="ring">')
             if getattr(self,'arc_link',False):
